@@ -1,0 +1,151 @@
+# TikTok Live - README
+
+## Proposito
+
+Este proyecto sirve un panel administrativo, una API en tiempo real y un selector de overlays para transmisiones de TikTok LIVE.
+
+El sistema se compone de tres partes:
+
+| Componente | Archivo principal | Funcion |
+|---|---|---|
+| API y panel | `api\server.js`, `api\index.html` | Administra usuarios, valida pagos, conecta TikTok LIVE y transmite eventos por Socket.IO |
+| Servidor de overlays | `overlay\server.js`, `overlay\index.html` | Valida usuarios, sirve plantillas y retransmite sus eventos en vivo |
+| Integracion Google | `gas\Code.gs` | Guarda usuarios, configura URLs y escribe registros de sesiones |
+
+Documentacion tecnica:
+
+- [Contrato de la API](CONTRATO-API.md)
+- [Contrato GAS](CONTRATO-GAS.md)
+- [Contrato del overlay](CONTRATO-OVERLAY.md)
+- [Guia de plantillas para el diseñador](overlay/CONTRATO-PLANTILLAS.md)
+
+## Requisitos
+
+- Windows
+- Node.js 18 o posterior
+- Un proyecto Google Apps Script conectado a Google Sheets
+- Permisos de red para las cuentas de TikTok LIVE
+
+## Configuracion
+
+Cada servicio tiene su propio archivo `.env`, que no debe subirse a Git. Copia los ejemplos y configura las variables:
+
+```dotenv
+# api\.env
+PORT=80
+GAS_API_URL=https://script.google.com/macros/s/IMPLEMENTACION/exec
+GAS_API_KEY=secreto_compartido
+ADMIN_KEY=clave_administrativa
+OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
+OVERLAY_INTERNAL_URL=http://127.0.0.1:8080
+SYNC_MS=60000
+OVERLAY_TEMPLATES=
+```
+
+```dotenv
+# overlay\.env
+OVERLAY_PORT=8080
+GAS_API_URL=https://script.google.com/macros/s/IMPLEMENTACION/exec
+GAS_API_KEY=secreto_compartido
+OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
+```
+
+| Variable | Uso |
+|---|---|
+| `PORT` | Puerto HTTP de la API; predeterminado `80` |
+| `OVERLAY_PORT` | Puerto del servidor de overlays; predeterminado `8080` |
+| `OVERLAY_ORIGINS` | Opcional en `api\.env`; CORS para clientes Socket.IO externos. El overlay integrado no la necesita |
+| `OVERLAY_TEMPLATES` | En `api\.env`, slugs que muestra el panel, separados por comas |
+| `GAS_API_URL` | En ambos archivos, URL publica de despliegue de Apps Script |
+| `GAS_API_KEY` | En ambos archivos, secreto enviado a GAS; debe coincidir |
+| `OVERLAY_GATEWAY_KEY` | En ambos archivos, secreto para autenticar la conexión servidor a servidor |
+| `ADMIN_KEY` | En `api\.env`, clave obligatoria del panel y las rutas administrativas |
+| `OVERLAY_INTERNAL_URL` | En `api\.env`, URL local del servidor de overlays para consultar WhatsApp; predeterminado `http://127.0.0.1:8080` |
+| `SYNC_MS` | En `api\.env`, milisegundos entre revalidaciones automaticas; predeterminado `60000` |
+
+No publiques `GAS_API_KEY`, `ADMIN_KEY` ni `OVERLAY_GATEWAY_KEY` en el navegador, el repositorio ni las URLs. `OVERLAY_GATEWAY_KEY` debe tener el mismo valor en ambos servicios. GAS debe tener el mismo `GAS_API_KEY` en la propiedad de script `API_KEY`.
+Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la verificación de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
+
+Al iniciar, ambos servidores prueban la conexión con GAS. `Log` y `error` se crean vacías con encabezados solo si no existen. `RegistroError` se crea para guardar únicamente fallos de verificación y bloqueos anti-spam, con el WhatsApp enmascarado y una IP resumida; nunca se almacena el código enviado. `Config` se crea inicialmente así:
+
+| clave | valor |
+|---|---|
+| `API_URL` | `http://localhost` |
+| `OVERLAY_URL` | `http://localhost:8080` |
+
+En producción, reemplaza ambos valores por los orígenes públicos. Deben ser URLs `http` o `https` sin credenciales ni ruta adicional.
+
+## Inicio
+
+Instala cada servicio por separado desde la raiz:
+
+```bat
+cd api
+npm install
+copy .env.example .env
+npm start
+```
+
+En otra terminal, instala e inicia el overlay:
+
+```bat
+cd overlay
+npm install
+copy .env.example .env
+npm start
+```
+
+Los archivos `.bat` inician cada servicio desde su carpeta. Para iniciar ambos juntos, configura los dos `.env` e instala las dependencias en ambas carpetas; luego, desde la raiz:
+
+```bat
+iniciar-servidores.bat
+```
+
+El lanzador conjunto detiene procesos que ocupen los puertos configurados, espera hasta 30 segundos a que ambos servidores estén disponibles, abre el panel y el selector, y detiene ambos al salir.
+
+Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `api` o `overlay`, respectivamente. Cada carpeta tiene su propio `package.json`, lockfile y `.env.example`; el `.env` real y `node_modules` están excluidos de Git.
+
+## Flujo operativo
+
+Desde el panel administrativo, el botón **WhatsApp** abre una página protegida para escanear el QR y consultar el estado, el número emisor y los últimos mensajes enviados. El historial vive solo en memoria, conserva hasta 100 envíos por proceso, enmascara los destinatarios y oculta los códigos OTP; no se guarda en Sheets.
+
+1. El cliente ingresa su usuario de TikTok, WhatsApp y ubicación.
+2. El backend envía un código aleatorio de seis dígitos por WhatsApp. El QR para vincular el número emisor aparece únicamente en la página protegida **WhatsApp** del panel administrativo; nunca se muestra en la consola.
+3. Solo si el código coincide, GAS guarda la cuenta y activa una prueba de 8 días. El mismo usuario no puede volver a reclamar otra prueba.
+4. Los códigos vencen en 5 minutos; se permite un envío por minuto, hasta 3 por WhatsApp y 10 por IP cada hora, con 5 intentos por código.
+5. El navegador guarda el usuario en `localStorage` y valida la cuenta en cada inicio de la PWA.
+6. El cliente elige una plantilla desde el selector y la abre.
+7. La plantilla se conecta únicamente al servidor de overlays.
+8. El servidor de overlays valida el usuario con GAS y abre una conexión privada con la API.
+9. La API vuelve a validar el usuario con GAS, crea la conexión TikTok LIVE y envía los eventos al overlay y al panel administrativo.
+
+El botón de WhatsApp abre un chat con el programador en `+595 981 133313`. Si la cuenta venció, el selector informa el vencimiento e invita a solicitar una ampliación por WhatsApp.
+
+Crear o listar usuarios no inicia una conexion TikTok. La conexion comienza cuando un overlay se autentica correctamente.
+
+## Plantillas disponibles
+
+El directorio `overlay\overlays\` queda sin plantillas iniciales. Al agregar un archivo `.html` allí, el selector lo publica automáticamente; sus recursos opcionales pueden guardarse en `overlay\overlays\<slug>\`.
+
+## Estado en memoria
+
+La API mantiene usuarios, sesiones TikTok, sockets y estadisticas en memoria. Reiniciar Node:
+
+- Cierra las conexiones activas
+- Pierde la lista cargada de usuarios
+- Reinicia los contadores de la sesion
+- Hace que los overlays se vuelvan a conectar
+
+Las pestañas `Log` y `error` no reciben registros; solo se crean con encabezados si faltan. `RegistroError` contiene únicamente intentos fallidos y bloqueos, nunca códigos OTP ni números completos de WhatsApp.
+
+## Seguridad y red
+
+- El panel exige `ADMIN_KEY` en `x-admin-key`.
+- Socket.IO exige la misma clave en el namespace `/admin`.
+- La API solo acepta conexiones Socket.IO de overlays que presenten `OVERLAY_GATEWAY_KEY`.
+- El servidor de overlays valida cada conexión del navegador y retransmite solo los eventos de ese usuario desde la API.
+- El navegador no conoce la URL de la API ni se conecta directamente a ella.
+- Solo puede existir un overlay activo por usuario; una conexion nueva reemplaza a la anterior.
+- La API elimina un `@` inicial y convierte el usuario a minusculas.
+- La geolocalizacion se incluye solamente si el usuario la autoriza.
+- El navegador puede rechazar el Screen Wake Lock y la geolocalizacion; ambos requieren contextos compatibles, normalmente HTTPS o `localhost`.

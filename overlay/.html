@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>TikTok LIVE Overlay</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; padding: 24px; color: #f3f4f6; background: #111827; }
+    main { width: min(760px, 100%); margin: 7vh auto; }
+    h1 { margin: 0; font-size: clamp(26px, 5vw, 40px); }
+    p { color: #cbd5e1; }
+    .panel { margin-top: 20px; padding: 20px; border: 1px solid #374151; border-radius: 12px; background: #1f2937; }
+    form { display: grid; gap: 12px; }
+    label { display: grid; gap: 6px; color: #d1d5db; font-size: 14px; }
+    input, select, button, .button { width: 100%; padding: 11px 12px; border: 1px solid #4b5563; border-radius: 8px; color: inherit; background: #111827; font: inherit; }
+    button, .button { cursor: pointer; text-align: center; text-decoration: none; }
+    button:disabled { cursor: wait; opacity: .7; }
+    .primary { border-color: #2563eb; background: #2563eb; color: #fff; font-weight: 650; }
+    .whatsapp { display: inline-flex; width: auto; align-items: center; justify-content: center; border-color: #16834a; background: #16834a; color: #fff; font-weight: 650; }
+    .remove-user { width: auto; padding: 5px 8px; border-color: #dc2626; color: #fecaca; background: #7f1d1d; font-size: 12px; }
+    .phone-row { display: grid; grid-template-columns: minmax(0, 1fr) 135px; gap: 8px; }
+    #countryCode { color: #93c5fd; font-weight: 700; }
+    .consent { display: flex; grid-template-columns: auto 1fr; align-items: flex-start; gap: 9px; }
+    .consent input { width: auto; margin: 4px 0 0; }
+    #status { min-height: 24px; margin: 12px 0 0; color: #93c5fd; }
+    #templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
+    .template { display: grid; min-height: 112px; align-content: center; gap: 8px; padding: 18px; border: 1px solid #374151; border-radius: 10px; color: inherit; background: #1f2937; text-decoration: none; transition: border-color .15s, transform .15s; }
+    .template:hover, .template:focus-visible { transform: translateY(-2px); border-color: #60a5fa; outline: none; }
+    .template strong { font-size: 18px; }
+    .template span, .muted { color: #9ca3af; font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 520px) { body { padding: 18px; } .phone-row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tu overlay de TikTok LIVE</h1>
+    <p id="intro">Regístrate gratis para probar todas las funciones durante 8 días.</p>
+
+    <section class="panel" id="registerPanel">
+      <form id="registerForm">
+        <label>
+          Usuario de TikTok
+          <input id="username" name="username" placeholder="Ej.: mi_cuenta.tiktok" autocomplete="username" minlength="2" maxlength="24" required>
+        </label>
+        <label>
+          País o región
+          <input id="countrySearch" list="countryOptions" placeholder="Buscar país..." autocomplete="country-name" aria-label="Buscar país">
+          <datalist id="countryOptions"></datalist>
+        </label>
+        <div class="phone-row">
+          <label>
+            País y prefijo
+            <select id="country" aria-label="País y prefijo"></select>
+            <span class="muted">Prefijo seleccionado: <span id="countryCode">+595</span></span>
+          </label>
+          <label>
+            WhatsApp
+            <input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="0981 123 456" required>
+          </label>
+        </div>
+        <label class="consent">
+          <input type="checkbox" required>
+          <span>Acepto que se guarden mi usuario de TikTok y mi WhatsApp en la hoja de usuarios para activar y administrar la prueba, y que me contacten sobre el servicio.</span>
+        </label>
+        <button class="primary" id="registerButton" type="submit">Crear cuenta y activar prueba de 8 días</button>
+      </form>
+      <p class="muted">Si ya venció tu prueba, puedes escribirnos por WhatsApp para pedir una ampliación.</p>
+    </section>
+
+    <section class="panel" id="accountPanel" hidden>
+      <h2 id="accountTitle">Elige tu overlay</h2>
+      <p id="accountMessage">Selecciona una plantilla para abrirla.</p>
+      <div class="actions">
+        <a class="button whatsapp" id="whatsappLink" target="_blank" rel="noopener">Hablar por WhatsApp</a>
+        <button class="remove-user" id="removeUserButton" type="button" title="Quitar el usuario guardado de este dispositivo">Quitar usuario</button>
+      </div>
+      <section id="templates" aria-label="Plantillas disponibles"></section>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p class="muted">¿Necesitas ampliar la prueba, pedir cambios o tienes alguna consulta? Escríbenos por WhatsApp.</p>
+    <a class="button whatsapp" id="generalWhatsApp" target="_blank" rel="noopener">Contactar al programador por WhatsApp</a>
+  </main>
+  <script>
+    const countries = [
+      ['PY', '🇵🇾', 'Paraguay', '+595'], ['AR', '🇦🇷', 'Argentina', '+54'], ['UY', '🇺🇾', 'Uruguay', '+598'],
+      ['BR', '🇧🇷', 'Brasil', '+55'], ['CL', '🇨🇱', 'Chile', '+56'], ['BO', '🇧🇴', 'Bolivia', '+591'],
+      ['PE', '🇵🇪', 'Perú', '+51'], ['CO', '🇨🇴', 'Colombia', '+57'], ['EC', '🇪🇨', 'Ecuador', '+593'],
+      ['VE', '🇻🇪', 'Venezuela', '+58'], ['MX', '🇲🇽', 'México', '+52'], ['US', '🇺🇸', 'Estados Unidos', '+1'],
+      ['CA', '🇨🇦', 'Canadá', '+1'], ['ES', '🇪🇸', 'España', '+34'], ['PT', '🇵🇹', 'Portugal', '+351'],
+      ['GB', '🇬🇧', 'Reino Unido', '+44'], ['DE', '🇩🇪', 'Alemania', '+49'], ['FR', '🇫🇷', 'Francia', '+33'],
+      ['IT', '🇮🇹', 'Italia', '+39'], ['NL', '🇳🇱', 'Países Bajos', '+31'], ['BE', '🇧🇪', 'Bélgica', '+32'],
+      ['CH', '🇨🇭', 'Suiza', '+41'], ['AT', '🇦🇹', 'Austria', '+43'], ['IE', '🇮🇪', 'Irlanda', '+353'],
+      ['SE', '🇸🇪', 'Suecia', '+46'], ['NO', '🇳🇴', 'Noruega', '+47'], ['DK', '🇩🇰', 'Dinamarca', '+45'],
+      ['FI', '🇫🇮', 'Finlandia', '+358'], ['PL', '🇵🇱', 'Polonia', '+48'], ['UA', '🇺🇦', 'Ucrania', '+380'],
+      ['RU', '🇷🇺', 'Rusia', '+7'], ['TR', '🇹🇷', 'Turquía', '+90'], ['IL', '🇮🇱', 'Israel', '+972'],
+      ['SA', '🇸🇦', 'Arabia Saudita', '+966'], ['AE', '🇦🇪', 'Emiratos Árabes Unidos', '+971'],
+      ['IN', '🇮🇳', 'India', '+91'], ['PK', '🇵🇰', 'Pakistán', '+92'], ['BD', '🇧🇩', 'Bangladés', '+880'],
+      ['CN', '🇨🇳', 'China', '+86'], ['JP', '🇯🇵', 'Japón', '+81'], ['KR', '🇰🇷', 'Corea del Sur', '+82'],
+      ['TH', '🇹🇭', 'Tailandia', '+66'], ['VN', '🇻🇳', 'Vietnam', '+84'], ['ID', '🇮🇩', 'Indonesia', '+62'],
+      ['MY', '🇲🇾', 'Malasia', '+60'], ['PH', '🇵🇭', 'Filipinas', '+63'], ['SG', '🇸🇬', 'Singapur', '+65'],
+      ['AU', '🇦🇺', 'Australia', '+61'], ['NZ', '🇳🇿', 'Nueva Zelanda', '+64'], ['ZA', '🇿🇦', 'Sudáfrica', '+27'],
+      ['EG', '🇪🇬', 'Egipto', '+20'], ['NG', '🇳🇬', 'Nigeria', '+234'], ['KE', '🇰🇪', 'Kenia', '+254'],
+      ['GH', '🇬🇭', 'Ghana', '+233'], ['CR', '🇨🇷', 'Costa Rica', '+506'], ['PA', '🇵🇦', 'Panamá', '+507'],
+      ['GT', '🇬🇹', 'Guatemala', '+502'], ['HN', '🇭🇳', 'Honduras', '+504'], ['SV', '🇸🇻', 'El Salvador', '+503'],
+      ['NI', '🇳🇮', 'Nicaragua', '+505'], ['DO', '🇩🇴', 'República Dominicana', '+1'], ['CU', '🇨🇺', 'Cuba', '+53'],
+      ['PR', '🇵🇷', 'Puerto Rico', '+1'], ['JM', '🇯🇲', 'Jamaica', '+1'], ['IS', '🇮🇸', 'Islandia', '+354'],
+      ['GR', '🇬🇷', 'Grecia', '+30'], ['RO', '🇷🇴', 'Rumanía', '+40'], ['CZ', '🇨🇿', 'Chequia', '+420'],
+      ['HU', '🇭🇺', 'Hungría', '+36'], ['HR', '🇭🇷', 'Croacia', '+385'], ['MA', '🇲🇦', 'Marruecos', '+212'],
+      ['ET', '🇪🇹', 'Etiopía', '+251'], ['TZ', '🇹🇿', 'Tanzania', '+255'],
+    ];
+    const $ = (id) => document.getElementById(id);
+    const query = new URLSearchParams(window.location.search);
+    const storedUser = localStorage.getItem('overlayUsername') || '';
+    const requestedUser = (query.get('user') || storedUser).trim().replace(/^@/, '').toLowerCase();
+    const whatsappNumber = '595981133313';
+    const country = $('country');
+
+    function setWhatsAppLink(element, message) {
+      element.href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+    }
+
+    function populateCountries(filter = '') {
+      const selected = country.value || 'PY';
+      const search = filter.trim().toLocaleLowerCase();
+      const matching = countries.filter((entry) =>
+        `${entry[0]} ${entry[2]} ${entry[3]}`.toLocaleLowerCase().includes(search));
+      country.replaceChildren(...matching.map((entry) => {
+        const option = document.createElement('option');
+        option.value = entry[0];
+        option.textContent = `${entry[1]} ${entry[2]} (${entry[3]})`;
+        return option;
+      }));
+      if (matching.some((entry) => entry[0] === selected)) country.value = selected;
+      else if (matching.length) country.value = matching[0][0];
+      updateCountryCode();
+    }
+
+    function updateCountryCode() {
+      const selected = countries.find((entry) => entry[0] === country.value);
+      $('countryCode').textContent = selected ? selected[3] : '—';
+    }
+
+    function nombrePlantilla(slug) {
+      const nombres = {
+        'carrera-pais-1': 'Carrera Pais',
+        iglesia: 'Iglesia',
+        casamiento: 'Casamiento',
+        asmr: 'ASMR',
+      };
+      return nombres[slug] || slug.split('-').map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+    }
+
+    function normalizarTelefono(local, prefix) {
+      let digits = String(local || '').replace(/\D/g, '');
+      if (digits.startsWith('0')) digits = digits.slice(1);
+      const phone = `${prefix}${digits}`;
+      return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null;
+    }
+
+    function mostrarVencimiento() {
+      $('registerPanel').hidden = true;
+      $('accountPanel').hidden = false;
+      $('templates').replaceChildren();
+      $('accountTitle').textContent = 'Tu período de prueba venció';
+      $('accountMessage').textContent = 'Escríbenos por WhatsApp para solicitar una ampliación de plazo o consultar opciones.';
+      setWhatsAppLink($('whatsappLink'), `Hola, mi usuario de TikTok es @${requestedUser}. Mi período de prueba venció y quisiera solicitar una ampliación.`);
+      $('status').textContent = 'Acceso vencido.';
+    }
+
+    async function mostrarPlantillas(usuario) {
+      const response = await fetch('/__overlays.json', { cache: 'no-store' });
+      const templates = await response.json();
+      if (!response.ok || !Array.isArray(templates)) throw new Error('No se pudieron cargar las plantillas.');
+      $('registerPanel').hidden = true;
+      $('accountPanel').hidden = false;
+      $('accountTitle').textContent = `¡Hola, @${usuario}!`;
+      $('accountMessage').textContent = 'Tu cuenta está activa. Elige una plantilla para empezar; el usuario quedará guardado en este dispositivo.';
+      setWhatsAppLink($('whatsappLink'), `Hola, mi usuario de TikTok es @${usuario}. Quisiera consultar sobre la aplicación.`);
+      const params = new URLSearchParams({ user: usuario });
+      $('templates').replaceChildren(...templates.map((slug) => {
+        const link = document.createElement('a');
+        link.className = 'template';
+        link.href = `/${encodeURIComponent(slug)}/?${params}`;
+        const title = document.createElement('strong');
+        title.textContent = nombrePlantilla(slug);
+        const subtitle = document.createElement('span');
+        subtitle.textContent = `Plantilla ${slug}`;
+        link.append(title, subtitle);
+        return link;
+      }));
+      $('intro').textContent = 'Elige una plantilla y conecta con tu cuenta de TikTok LIVE.';
+      $('status').textContent = templates.length ? `${templates.length} plantilla(s) disponible(s).` : 'Todavía no hay plantillas disponibles.';
+      history.replaceState(null, '', `/?user=${encodeURIComponent(usuario)}`);
+    }
+
+    async function resolverUsuario(usuario) {
+      $('status').textContent = 'Validando usuario…';
+      const response = await fetch('/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario }),
+        cache: 'no-store',
+      });
+      const result = await response.json();
+      if (result.error === 'expired') {
+        localStorage.setItem('overlayUsername', usuario);
+        mostrarVencimiento();
+        return;
+      }
+      if (!response.ok) throw new Error(result.message || result.error || `HTTP ${response.status}`);
+      localStorage.setItem('overlayUsername', usuario);
+      await mostrarPlantillas(usuario);
+    }
+
+    $('countryOptions').replaceChildren(...countries.map((entry) => {
+      const option = document.createElement('option');
+      option.value = `${entry[1]} ${entry[2]} (${entry[3]})`;
+      return option;
+    }));
+    populateCountries();
+    $('countrySearch').addEventListener('input', () => populateCountries($('countrySearch').value));
+    $('countrySearch').addEventListener('change', () => {
+      const selected = countries.find((entry) =>
+        `${entry[1]} ${entry[2]} (${entry[3]})` === $('countrySearch').value);
+      if (selected) {
+        country.value = selected[0];
+        updateCountryCode();
+      }
+    });
+    country.addEventListener('change', updateCountryCode);
+    setWhatsAppLink($('generalWhatsApp'), 'Hola, quisiera ampliar mi prueba, pedir cambios o consultar sobre el overlay.');
+    $('removeUserButton').addEventListener('click', () => {
+      localStorage.removeItem('overlayUsername');
+      history.replaceState(null, '', '/');
+      $('accountPanel').hidden = true;
+      $('registerPanel').hidden = false;
+      $('username').value = '';
+      $('templates').replaceChildren();
+      $('intro').textContent = 'Regístrate gratis para probar todas las funciones durante 8 días.';
+      $('status').textContent = 'Usuario quitado de este dispositivo.';
+    });
+
+    $('registerForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const username = $('username').value.trim().replace(/^@/, '').toLowerCase();
+      const selectedCountry = countries.find((entry) => entry[0] === country.value);
+      const whatsapp = selectedCountry && normalizarTelefono($('phone').value, selectedCountry[3]);
+      if (!/^[a-z0-9._]{2,24}$/.test(username)) {
+        $('status').textContent = 'El usuario de TikTok debe tener entre 2 y 24 letras, números, puntos o guiones bajos.';
+        return;
+      }
+      if (!whatsapp) {
+        $('status').textContent = 'Revisa el país, el prefijo y el número de WhatsApp.';
+        return;
+      }
+
+      const button = $('registerButton');
+      button.disabled = true;
+      $('status').textContent = 'Creando tu cuenta y activando la prueba…';
+      try {
+        const response = await fetch('/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: username, whatsapp }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'No se pudo completar el registro.');
+        localStorage.setItem('overlayUsername', result.usuario);
+        setWhatsAppLink($('generalWhatsApp'), `Hola, me registré con el usuario @${result.usuario}. Quisiera consultar sobre el overlay.`);
+        await mostrarPlantillas(result.usuario);
+      } catch (error) {
+        $('status').textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    if (requestedUser) {
+      $('username').value = requestedUser;
+      void resolverUsuario(requestedUser).catch((error) => {
+        $('status').textContent = error.message;
+        $('registerPanel').hidden = false;
+      });
+    }
+  </script>
+</body>
+</html>

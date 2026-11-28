@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1017">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LIVE Overlay">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>TikTok LIVE Overlay</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1017;--panel:#161b24;--line:#2a3141;--text:#f4f5f7;--muted:#9aa3b2;--pink:#fe2c55;--cyan:#25f4ee;--ok:#2fd27f;--err:#ff7a7a;--r:14px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);line-height:1.45;overscroll-behavior:none;touch-action:manipulation}
+main{width:min(520px,100%);min-height:100dvh;margin:0 auto;display:flex;flex-direction:column;gap:20px;padding:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;background:#1a9c55;color:#fff;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}
+.fb:active{transform:scale(.97)}
+.live{display:inline-flex;align-items:center;gap:8px;font-weight:800;font-size:14px}
+.live i{width:10px;height:10px;border-radius:50%;background:var(--pink);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
+h1{margin:10px 0 6px;font-size:clamp(28px,8vw,36px);line-height:1.1;letter-spacing:-.02em}
+p{margin:0}.lead{color:#cbd2de}
+form,section{display:flex;flex:1;flex-direction:column;gap:18px}
+.field{display:grid;gap:8px}
+.field>label,.lbl{font-weight:650;font-size:16px}
+.geo{width:100%;gap:12px;padding:0 14px;color:inherit;font:inherit;font-size:17px;text-align:left;cursor:pointer}
+.geo>svg:first-child{flex:none;color:var(--cyan)}.geo .tick{margin:0 0 0 auto}
+.box{display:flex;align-items:center;min-height:58px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel);transition:border-color .15s}
+.box:focus-within{border-color:var(--cyan)}
+.box.bad{border-color:var(--err)}
+.box input{flex:1;min-width:0;height:56px;padding:0 14px;border:0;background:transparent;color:inherit;font:inherit;font-size:18px;outline:0}
+.at{padding-left:16px;color:var(--muted);font-size:20px;font-weight:700}.at+input{padding-left:4px}
+.tick{display:none;flex:none;margin-right:14px;color:var(--ok)}.box.good .tick{display:block}
+.cc{display:flex;align-items:center;gap:6px;height:56px;padding:0 10px 0 14px;border:0;border-right:1.5px solid var(--line);border-radius:var(--r) 0 0 var(--r);background:transparent;color:inherit;font:inherit;font-size:17px;font-weight:650;cursor:pointer}
+.hint{min-height:19px;font-size:13.5px;color:var(--muted)}.hint.err{color:var(--err)}
+.help{font-size:14px;color:var(--muted)}.help a{color:var(--cyan)}
+.actions{position:sticky;bottom:0;margin-top:auto;display:grid;gap:8px;padding:18px 0 calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 22%)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;padding:0 18px;border:0;border-radius:var(--r);color:#fff;font:inherit;font-size:17px;font-weight:700;text-decoration:none;cursor:pointer}
+.btn:active{transform:scale(.98)}.btn:disabled{opacity:.7}
+.pink{background:var(--pink)}.wa{background:#1a9c55}.ghost{background:var(--panel);border:1.5px solid var(--line)}
+.link{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;min-height:40px}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.chip{align-self:flex-start;padding:6px 12px;border-radius:99px;background:#16291f;color:var(--ok);font-size:14px;font-weight:600}
+.chip.warn{background:#2f2417;color:#ffb454}
+#templates{display:grid;gap:12px}
+.tpl{display:flex;align-items:center;gap:14px;min-height:78px;padding:14px 16px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel);color:inherit;text-decoration:none}
+.tpl:active{border-color:var(--cyan)}
+.tpl b{font-size:18px}.tpl .ic{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:#212838;font-size:22px}
+.tpl svg{margin-left:auto;color:var(--muted)}
+.note{display:grid;gap:10px;padding:14px;border:1.5px dashed var(--line);border-radius:var(--r);font-size:14.5px;color:#cbd2de}
+.foot{margin-top:auto;display:grid;gap:10px;padding:16px 0 calc(18px + env(safe-area-inset-bottom))}
+.rm{justify-self:center;min-height:40px;padding:0 14px;border:1px solid #7f2a2a;border-radius:8px;background:#2a1215;color:#ffb3b3;font:inherit;font-size:13px;cursor:pointer}
+.spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--cyan);border-radius:50%;animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#vLoad{align-items:center;justify-content:center;text-align:center}
+#offline{position:fixed;inset:0 0 auto;z-index:5;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;background:#f5a524;color:#1a1204;font-size:14px;font-weight:600;text-align:center}
+dialog{inset:auto 0 0 0;width:100%;max-width:520px;max-height:82dvh;margin:0 auto;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--panel);color:var(--text);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column;animation:up .22s ease-out}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sh{display:flex;gap:10px;padding:16px 16px 10px}
+.sh input{flex:1;min-width:0;height:48px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:inherit;font:inherit;font-size:16px}
+.sh button{width:48px;border:0;border-radius:12px;background:#212838;color:inherit;font-size:20px}
+#list{margin:0;padding:0 8px calc(12px + env(safe-area-inset-bottom));list-style:none;overflow:auto}
+.opt{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 12px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-size:16px;text-align:left}
+.opt[aria-selected=true]{background:#212838}.opt span{margin-left:auto;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="offline" role="status" hidden>Sin conexión. Conéctate a internet para continuar.</div>
+<main>
+  <header>
+    <div class="top">
+      <span class="live"><i></i>LIVE</span>
+      <a class="fb" id="fbWa" target="_blank" rel="noopener">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+        Danos tu opinión
+      </a>
+    </div>
+    <h1 id="title">Tu overlay de TikTok LIVE</h1>
+    <p class="lead" id="intro"></p>
+  </header>
+
+  <section id="vLoad" hidden><div class="spin"></div><p id="loadText">Validando…</p></section>
+
+  <form id="registerForm" novalidate hidden>
+    <div class="field">
+      <label for="username">Usuario de TikTok</label>
+      <div class="box" id="boxUser">
+        <span class="at" aria-hidden="true">@</span>
+        <input id="username" maxlength="80" placeholder="tu_usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="hUser">
+        <svg class="tick" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+      </div>
+      <p class="hint" id="hUser"></p>
+    </div>
+    <div class="field">
+      <label for="phone">WhatsApp</label>
+      <div class="box" id="boxPhone">
+        <button class="cc" id="ccBtn" type="button" aria-haspopup="dialog" aria-label="Cambiar país"><span id="ccFlag"></span><span id="ccCode"></span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <input id="phone" type="tel" inputmode="tel" maxlength="30" placeholder="981 123 456" autocomplete="tel-national" enterkeyhint="done" aria-describedby="hPhone">
+        <svg class="tick" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+      </div>
+      <p class="hint" id="hPhone"></p>
+    </div>
+    <div class="field">
+      <span class="lbl" id="geoLbl">Ubicación (obligatoria)</span>
+      <button class="box geo" id="geoBtn" type="button" aria-labelledby="geoLbl geoText" aria-describedby="hGeo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg><span id="geoText">Permitir ubicación</span><svg class="tick" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></button>
+      <p class="hint" id="hGeo" role="status" aria-live="polite"></p>
+    </div>
+    <div class="field" id="verificationField" hidden>
+      <label for="verificationCode">Código de WhatsApp</label>
+      <div class="box"><input id="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" aria-describedby="verificationHint"></div>
+      <p class="hint" id="verificationHint" role="status" aria-live="polite">El código vence en 5 minutos.</p>
+      <button class="link" id="resendCode" type="button">Reenviar código por WhatsApp</button>
+    </div>
+    <p class="help">Al confirmar el código, se guardan tu usuario, WhatsApp y ubicación para activar la prueba y asignarte al servidor correcto.</p>
+    <p class="help">¿Dudas? <a id="helpWa" target="_blank" rel="noopener">Escríbenos por WhatsApp</a></p>
+    <div class="actions">
+      <p class="hint" id="formMsg" role="status" aria-live="polite"></p>
+      <button class="btn pink" id="go" type="submit">Enviar código por WhatsApp</button>
+    </div>
+  </form>
+
+  <section id="vAccount" hidden>
+    <p class="chip" id="chip"></p>
+    <nav id="templates" aria-label="Plantillas disponibles"></nav>
+    <div class="note" id="install" hidden>
+      <p id="installText"></p>
+      <button class="btn ghost" id="installBtn" type="button">Instalar en este celular</button>
+      <button class="link" id="installNo" type="button">Ahora no</button>
+    </div>
+    <div class="foot">
+      <a class="btn wa" id="waLink" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+      <button class="rm" id="removeBtn" type="button" title="Quitar el usuario guardado de este dispositivo">Quitar usuario</button>
+    </div>
+  </section>
+
+  <section id="vError" hidden>
+    <h2 id="errTitle" style="margin:0"></h2>
+    <p class="lead" id="errMsg"></p>
+    <div class="foot">
+      <button class="btn pink" id="retryBtn" type="button">Reintentar</button>
+      <button class="btn ghost" id="otherBtn" type="button">Usar otro usuario</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="sheet" aria-label="Elegir país">
+  <div class="sh"><input id="cSearch" type="search" placeholder="Buscar país o prefijo" autocomplete="off" aria-label="Buscar país"><button id="cClose" type="button" aria-label="Cerrar">✕</button></div>
+  <ul id="list"></ul>
+</dialog>
+
+<script>
+const countries = 'PY|Paraguay|+595;AR|Argentina|+54;UY|Uruguay|+598;BR|Brasil|+55;CL|Chile|+56;BO|Bolivia|+591;PE|Perú|+51;CO|Colombia|+57;EC|Ecuador|+593;VE|Venezuela|+58;MX|México|+52;US|Estados Unidos|+1;CA|Canadá|+1;ES|España|+34;PT|Portugal|+351;GB|Reino Unido|+44;DE|Alemania|+49;FR|Francia|+33;IT|Italia|+39;NL|Países Bajos|+31;BE|Bélgica|+32;CH|Suiza|+41;AT|Austria|+43;IE|Irlanda|+353;SE|Suecia|+46;NO|Noruega|+47;DK|Dinamarca|+45;FI|Finlandia|+358;PL|Polonia|+48;UA|Ucrania|+380;RU|Rusia|+7;TR|Turquía|+90;IL|Israel|+972;SA|Arabia Saudita|+966;AE|Emiratos Árabes Unidos|+971;IN|India|+91;PK|Pakistán|+92;BD|Bangladés|+880;CN|China|+86;JP|Japón|+81;KR|Corea del Sur|+82;TH|Tailandia|+66;VN|Vietnam|+84;ID|Indonesia|+62;MY|Malasia|+60;PH|Filipinas|+63;SG|Singapur|+65;AU|Australia|+61;NZ|Nueva Zelanda|+64;ZA|Sudáfrica|+27;EG|Egipto|+20;NG|Nigeria|+234;KE|Kenia|+254;GH|Ghana|+233;CR|Costa Rica|+506;PA|Panamá|+507;GT|Guatemala|+502;HN|Honduras|+504;SV|El Salvador|+503;NI|Nicaragua|+505;DO|República Dominicana|+1;CU|Cuba|+53;PR|Puerto Rico|+1;JM|Jamaica|+1;IS|Islandia|+354;GR|Grecia|+30;RO|Rumanía|+40;CZ|Chequia|+420;HU|Hungría|+36;HR|Croacia|+385;MA|Marruecos|+212;ET|Etiopía|+251;TZ|Tanzania|+255'
+  .split(';').map((s) => s.split('|'));
+const $ = (id) => document.getElementById(id);
+const WA = '595981133313';
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  del: (k) => { try { localStorage.removeItem(k); } catch {} },
+};
+const flag = (c) => String.fromCodePoint(...[...c].map((x) => 127397 + x.charCodeAt()));
+const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const find = (c) => countries.find((e) => e[0] === c);
+const wa = (el, msg) => { el.href = `https://wa.me/${WA}?text=${encodeURIComponent(msg)}`; };
+const feedback = (user) => wa($('fbWa'), `Hola, te escribo mi opinión sobre el overlay de TikTok LIVE${user ? ` (mi usuario es @${user})` : ''}:\n\nLo que me gusta:\n\nLo que mejoraría:\n`);
+const views = ['vLoad', 'registerForm', 'vAccount', 'vError'];
+const show = (id) => views.forEach((v) => { $(v).hidden = v !== id; });
+const head = (t, i) => { $('title').textContent = t; $('intro').textContent = i; };
+
+/* ---------- Usuario y teléfono ---------- */
+function cleanUser(v) {
+  v = String(v || '').trim();
+  const m = v.match(/tiktok\.com\/@([^/?#\s]+)/i);
+  if (m) v = m[1];
+  return v.replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 24);
+}
+let cur = 'PY';
+const touched = { u: false, p: false };
+
+function detectCountry() {
+  const saved = store.get('overlayCountry');
+  if (saved && find(saved)) return saved;
+  const tzMap = { 'America/Asuncion': 'PY', 'America/Argentina/Buenos_Aires': 'AR', 'America/Montevideo': 'UY', 'America/Sao_Paulo': 'BR', 'America/Santiago': 'CL', 'America/La_Paz': 'BO', 'America/Lima': 'PE', 'America/Bogota': 'CO', 'America/Guayaquil': 'EC', 'America/Caracas': 'VE', 'America/Mexico_City': 'MX', 'Europe/Madrid': 'ES' };
+  const tz = tzMap[Intl.DateTimeFormat().resolvedOptions().timeZone];
+  if (tz) return tz;
+  const reg = ((navigator.language || '').split('-')[1] || '').toUpperCase();
+  return find(reg) ? reg : 'PY';
+}
+function setCountry(c) {
+  cur = c;
+  $('ccFlag').textContent = flag(c);
+  $('ccCode').textContent = find(c)[2];
+  refresh();
+}
+function phoneInfo() {
+  let d = $('phone').value.replace(/\D/g, '');
+  if (d.startsWith('0')) d = d.slice(1);
+  const full = find(cur)[2] + d;
+  return { d, full, ok: /^\+[1-9]\d{6,14}$/.test(full) };
+}
+const vUser = () => { const u = $('username').value; return !u ? 'Escribe tu usuario de TikTok.' : u.length < 2 ? 'Debe tener al menos 2 caracteres.' : ''; };
+const vPhone = () => { const i = phoneInfo(); return !i.d ? 'Escribe tu número de WhatsApp.' : i.ok ? '' : 'Revisa el número: parece incompleto.'; };
+
+function paint(box, hint, msg, isTouched, okText, value) {
+  const bad = !!msg && isTouched;
+  $(box).classList.toggle('bad', bad);
+  $(box).classList.toggle('good', !msg && !!value);
+  $(hint).textContent = bad ? msg : okText;
+  $(hint).classList.toggle('err', bad);
+}
+function refresh() {
+  const u = $('username').value;
+  paint('boxUser', 'hUser', vUser(), touched.u, 'Sin @. También puedes pegar el enlace de tu perfil.', u);
+  const i = phoneInfo();
+  const pretty = `${find(cur)[2]} ${i.d.replace(/(\d{3})(?=\d)/g, '$1 ')}`;
+  paint('boxPhone', 'hPhone', vPhone(), touched.p, i.d ? `Se guardará como ${pretty}` : 'Escribe el número sin el prefijo del país.', i.d);
+}
+
+$('username').addEventListener('input', () => { $('username').value = cleanUser($('username').value); refresh(); });
+$('username').addEventListener('blur', () => { touched.u = true; refresh(); });
+$('phone').addEventListener('blur', () => { touched.p = true; refresh(); });
+$('phone').addEventListener('input', () => {
+  const v = $('phone').value;
+  if (/^\s*\+/.test(v)) {
+    const d = v.replace(/\D/g, '');
+    const hit = [...countries].sort((a, b) => b[2].length - a[2].length).find((e) => d.startsWith(e[2].slice(1)));
+    if (hit) { $('phone').value = d.slice(hit[2].length - 1); setCountry(hit[0]); return; }
+  }
+  refresh();
+});
+
+/* ---------- Ubicación obligatoria ---------- */
+let geo = null;
+const geoErr = { 1: 'Ubicación bloqueada. Actívala para este sitio en los ajustes del navegador y vuelve a tocar el botón.', 2: 'No pudimos obtener tu ubicación. Activa el GPS e inténtalo otra vez.', 3: 'La ubicación tardó demasiado. Inténtalo de nuevo.' };
+function getGeo() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation || !window.isSecureContext) return no({ code: 0 });
+    navigator.geolocation.getCurrentPosition(
+      (p) => ok({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy, timestamp: p.timestamp }),
+      no, { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+  });
+}
+function paintGeo(ok, msg = '') {
+  $('geoBtn').classList.toggle('good', ok);
+  $('geoBtn').classList.toggle('bad', !ok && !!msg);
+  $('geoText').textContent = ok ? 'Ubicación activada' : 'Permitir ubicación';
+  $('hGeo').textContent = ok ? 'Listo. Se usará para asignarte al servidor correcto.' : msg || 'La necesitamos para asignarte al servidor correcto.';
+  $('hGeo').classList.toggle('err', !ok && !!msg);
+}
+async function askGeo() {
+  $('geoText').textContent = 'Obteniendo ubicación…';
+  try { geo = await getGeo(); paintGeo(true); return true; }
+  catch (e) {
+    geo = null;
+    paintGeo(false, e.code === 0 ? 'Este navegador no permite la ubicación aquí. Abre el sitio con HTTPS en un navegador compatible.' : geoErr[e.code] || geoErr[2]);
+    return false;
+  }
+}
+$('geoBtn').addEventListener('click', askGeo);
+paintGeo(false);
+if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') askGeo(); }).catch(() => {});
+
+/* ---------- Selector de país (hoja inferior) ---------- */
+function renderList(q = '') {
+  const n = norm(q).trim();
+  const items = countries.filter((e) => norm(`${e[1]} ${e[2]} ${e[0]}`).includes(n));
+  $('list').replaceChildren(...items.map((e) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'opt'; b.dataset.c = e[0];
+    b.setAttribute('aria-selected', String(e[0] === cur));
+    const s = document.createElement('span');
+    s.textContent = e[2];
+    b.append(`${flag(e[0])}  ${e[1]}`, s);
+    li.append(b);
+    return li;
+  }));
+}
+$('ccBtn').addEventListener('click', () => { $('cSearch').value = ''; renderList(); $('sheet').showModal(); });
+$('cSearch').addEventListener('input', () => renderList($('cSearch').value));
+$('cClose').addEventListener('click', () => $('sheet').close());
+$('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').close(); });
+$('list').addEventListener('click', (e) => {
+  const b = e.target.closest('.opt');
+  if (!b) return;
+  setCountry(b.dataset.c);
+  store.set('overlayCountry', b.dataset.c);
+  $('sheet').close();
+  $('phone').focus();
+});
+
+/* ---------- Vistas ---------- */
+function toRegister(msg = '', user = '') {
+  registrationChallenge = null;
+  $('verificationField').hidden = true;
+  $('verificationCode').value = '';
+  actualizarCamposRegistro(false);
+  show('registerForm');
+  head('Tu overlay de TikTok LIVE', 'Prueba gratis 8 días. Solo necesitas tu usuario y tu WhatsApp.');
+  history.replaceState(null, '', '/');
+  if (user) $('username').value = user;
+  $('formMsg').textContent = msg;
+  refresh();
+}
+function fail(title, msg, user) {
+  show('vError');
+  head('Tu overlay de TikTok LIVE', '');
+  $('errTitle').textContent = title;
+  $('errMsg').textContent = msg;
+  $('retryBtn').onclick = () => resolver(user);
+}
+function expired(user) {
+  feedback(user);
+  show('vAccount');
+  head('Tu prueba venció', 'Escríbenos para ampliar el plazo y seguir usando el overlay.');
+  $('chip').hidden = true; $('install').hidden = true;
+  $('templates').replaceChildren();
+  $('waLink').textContent = 'Pedir ampliación por WhatsApp';
+  wa($('waLink'), `Hola, mi usuario de TikTok es @${user}. Mi período de prueba venció y quisiera solicitar una ampliación.`);
+}
+const icons = { 'carrera-pais-1': '🏁', iglesia: '⛪', casamiento: '💍', asmr: '🎧' };
+const names = { 'carrera-pais-1': 'Carrera de países', iglesia: 'Iglesia', casamiento: 'Casamiento', asmr: 'ASMR' };
+const nameOf = (s) => names[s] || s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+function daysLeft(v) {
+  const [y, m, d] = String(v || '').split('-').map(Number);
+  return y ? Math.ceil((new Date(y, m - 1, d + 1) - Date.now()) / 864e5) : null;
+}
+async function showAccount(user, vence) {
+  const res = await fetch('/__overlays.json', { cache: 'no-store' });
+  const list = await res.json();
+  if (!res.ok || !Array.isArray(list)) throw new Error('No se pudieron cargar las plantillas.');
+  show('vAccount');
+  head(`Hola, @${user}`, list.length ? 'Elige una plantilla y conecta tu LIVE.' : 'Todavía no hay plantillas disponibles.');
+  const n = daysLeft(vence);
+  $('chip').hidden = n === null || n < 1;
+  if (n !== null) {
+    $('chip').textContent = n === 1 ? 'Hoy es tu último día de prueba' : `Te quedan ${n} días de prueba`;
+    $('chip').classList.toggle('warn', n <= 2);
+  }
+  $('waLink').textContent = n !== null && n <= 2 ? 'Ampliar mi plazo por WhatsApp' : 'Escribir por WhatsApp';
+  wa($('waLink'), `Hola, mi usuario de TikTok es @${user}. Quisiera consultar sobre la aplicación.`);
+  feedback(user);
+  const params = new URLSearchParams({ user });
+  $('templates').replaceChildren(...list.map((slug) => {
+    const a = document.createElement('a');
+    a.className = 'tpl'; a.href = `/${encodeURIComponent(slug)}/?${params}`;
+    const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = icons[slug] || '✨';
+    const b = document.createElement('b'); b.textContent = nameOf(slug);
+    a.append(ic, b);
+    a.insertAdjacentHTML('beforeend', '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+    return a;
+  }));
+  history.replaceState(null, '', `/?user=${encodeURIComponent(user)}`);
+  installUI();
+}
+async function resolver(user) {
+  show('vLoad');
+  $('loadText').textContent = `Validando @${user}…`;
+  let res, data;
+  try {
+    res = await fetch('/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: user }), cache: 'no-store' });
+    data = await res.json().catch(() => ({}));
+  } catch {
+    return fail('Sin conexión', 'No pudimos validar tu usuario. Revisa tu internet e inténtalo otra vez.', user);
+  }
+  if (data.error === 'expired') { store.set('overlayUsername', user); return expired(user); }
+  if (res.status === 400 || res.status === 403) {
+    store.del('overlayUsername');
+    return toRegister(`No encontramos acceso activo para @${user}. Crea tu prueba gratis.`, user);
+  }
+  if (!res.ok) return fail('No se pudo validar', data.message || 'El servicio no responde. Inténtalo en unos minutos.', user);
+  store.set('overlayUsername', user);
+  try { await showAccount(user, data.vence); }
+  catch (e) { fail('No se pudieron cargar las plantillas', e.message, user); }
+}
+
+/* ---------- Registro ---------- */
+let registrationChallenge = null;
+
+function actualizarCamposRegistro(bloqueados) {
+  $('username').readOnly = bloqueados;
+  $('phone').readOnly = bloqueados;
+  $('ccBtn').disabled = bloqueados;
+  $('geoBtn').disabled = bloqueados;
+}
+
+async function solicitarCodigoRegistro() {
+  const res = await fetch('/register/request-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      usuario: $('username').value,
+      whatsapp: phoneInfo().full,
+      pais: cur,
+      geolocalizacion: geo,
+    }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 409 && out.error === 'user_exists') {
+    registrationChallenge = null;
+    await resolver($('username').value);
+    return;
+  }
+  if (!res.ok) throw new Error(out.message || 'No se pudo enviar el código.');
+  registrationChallenge = out.verificationId;
+  actualizarCamposRegistro(true);
+  $('verificationCode').value = '';
+  $('verificationField').hidden = false;
+  $('verificationHint').textContent = `Enviamos el código a ***${phoneInfo().d.slice(-4)}. Vence en 5 minutos; podrás reenviarlo después de 60 segundos.`;
+  $('formMsg').textContent = out.message || 'Revisa tu WhatsApp e ingresa el código.';
+  $('formMsg').classList.remove('err');
+  $('verificationCode').focus();
+}
+
+$('registerForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  touched.u = touched.p = true;
+  refresh();
+  const first = vUser() ? 'username' : vPhone() ? 'phone' : '';
+  if (first) { $(first).focus(); return; }
+  if (!registrationChallenge && !geo && !(await askGeo())) { $('geoBtn').focus(); return; }
+  const usuario = $('username').value;
+  $('formMsg').classList.remove('err');
+  const btn = $('go');
+  btn.disabled = true;
+  btn.textContent = registrationChallenge ? 'Confirmando…' : 'Enviando código…';
+  $('formMsg').textContent = '';
+  try {
+    if (!registrationChallenge) {
+      await solicitarCodigoRegistro();
+      return;
+    }
+
+    const codigo = $('verificationCode').value.trim();
+    if (!/^\d{6}$/.test(codigo)) throw new Error('Ingresa el código de 6 dígitos recibido por WhatsApp.');
+    const res = await fetch('/register/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ verificationId: registrationChallenge, codigo }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (res.status === 409 && out.error === 'user_exists') {
+      registrationChallenge = null;
+      await resolver(usuario);
+      return;
+    }
+    if (out.error === 'verification_expired' || out.error === 'attempts_exceeded') {
+      registrationChallenge = null;
+      $('verificationField').hidden = true;
+      $('verificationCode').value = '';
+      actualizarCamposRegistro(false);
+    }
+    if (!res.ok) throw new Error(out.message || 'No se pudo completar el registro.');
+    store.set('overlayUsername', out.usuario);
+    store.set('overlayCountry', cur);
+    await showAccount(out.usuario, out.vence);
+  } catch (e) {
+    $('formMsg').textContent = navigator.onLine ? e.message : 'Sin conexión. Inténtalo de nuevo cuando vuelvas a tener internet.';
+    $('formMsg').classList.add('err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = registrationChallenge ? 'Confirmar registro' : 'Enviar código por WhatsApp';
+  }
+});
+$('resendCode').addEventListener('click', async () => {
+  if (!geo && !(await askGeo())) { $('geoBtn').focus(); return; }
+  const btn = $('go');
+  btn.disabled = true;
+  btn.textContent = 'Enviando código…';
+  try {
+    await solicitarCodigoRegistro();
+  } catch (error) {
+    $('formMsg').textContent = error.message;
+    $('formMsg').classList.add('err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = registrationChallenge ? 'Confirmar registro' : 'Enviar código por WhatsApp';
+  }
+});
+$('removeBtn').addEventListener('click', () => {
+  registrationChallenge = null;
+  $('verificationField').hidden = true;
+  $('verificationCode').value = '';
+  actualizarCamposRegistro(false);
+  store.del('overlayUsername');
+  $('username').value = ''; $('phone').value = '';
+  touched.u = touched.p = false;
+  toRegister('Usuario quitado de este dispositivo.');
+});
+$('otherBtn').addEventListener('click', () => $('removeBtn').click());
+
+/* ---------- PWA ---------- */
+let deferred = null;
+const standalone = ['standalone', 'fullscreen'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function installUI() {
+  const can = !standalone && !store.get('installDismissed') && (deferred || ios);
+  $('install').hidden = !can;
+  $('installBtn').hidden = !deferred;
+  $('installText').textContent = deferred
+    ? 'Instálala para abrirla en pantalla completa, como una app.'
+    : 'Para instalarla: toca Compartir y elige “Añadir a pantalla de inicio”.';
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!$('vAccount').hidden) installUI(); });
+addEventListener('appinstalled', () => { deferred = null; $('install').hidden = true; });
+$('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; installUI(); });
+$('installNo').addEventListener('click', () => { store.set('installDismissed', '1'); $('install').hidden = true; });
+const syncOnline = () => { $('offline').hidden = navigator.onLine; };
+addEventListener('online', syncOnline); addEventListener('offline', syncOnline); syncOnline();
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js').catch(() => {}));
+
+/* ---------- Inicio ---------- */
+wa($('helpWa'), 'Hola, quisiera consultar sobre el overlay de TikTok LIVE.');
+feedback('');
+setCountry(detectCountry());
+const start = cleanUser(new URLSearchParams(location.search).get('user') || store.get('overlayUsername'));
+if (start) { $('username').value = start; resolver(start); }
+else { toRegister(); if (matchMedia('(pointer:fine)').matches) $('username').focus(); }
+</script>
+</body>
+</html>

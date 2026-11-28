@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor de eventos</title>
+<style>
+  :root {
+    --comment: #3da5ff;
+    --gift: #ffb020;
+    --like: #ff5c8a;
+    --follow: #34d399;
+    --share: #a78bfa;
+    --join: #94a3b8;
+    --status: #f87171;
+    --viewers: #22d3ee;
+    --card: rgba(18, 20, 28, 0.82);
+    --text: #f5f7fb;
+    --muted: #aab2c2;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+  }
+  #lista {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    width: min(420px, calc(100% - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .evento {
+    --c: var(--join);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px 10px 10px;
+    background: var(--card);
+    border-left: 5px solid var(--c);
+    border-radius: 12px;
+    animation: entrar 0.35s ease-out;
+  }
+  .evento.saliendo { opacity: 0; transition: opacity 0.4s; }
+  .avatar {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--c);
+    color: #10131a;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 20px;
+    overflow: hidden;
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cuerpo { min-width: 0; flex: 1; }
+  .apodo {
+    font-size: 17px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tipo {
+    margin-top: 2px;
+    font-size: 14px;
+    color: var(--c);
+    font-weight: 700;
+  }
+  .detalle {
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .t-comment { --c: var(--comment); }
+  .t-gift { --c: var(--gift); }
+  .t-like { --c: var(--like); }
+  .t-follow { --c: var(--follow); }
+  .t-share { --c: var(--share); }
+  .t-join { --c: var(--join); }
+  .t-status { --c: var(--status); }
+  .t-viewers { --c: var(--viewers); }
+  @keyframes entrar {
+    from { opacity: 0; transform: translateX(-24px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .evento { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="lista" aria-live="polite"></div>
+
+<script src="/overlay-client.js"></script>
+<script>
+  const MAX_EVENTOS = 6;
+  const DURACION_MS = 12000;
+
+  const TIPOS = {
+    comment: 'Comentario',
+    gift: 'Regalo',
+    like: 'Likes',
+    follow: 'Nuevo seguidor',
+    share: 'Compartió el directo',
+    join: 'Entró al directo',
+    status: 'Estado del directo',
+    viewers: 'Espectadores'
+  };
+
+  const lista = document.getElementById('lista');
+
+  function texto(clase, valor) {
+    const el = document.createElement('div');
+    el.className = clase;
+    el.textContent = valor;
+    return el;
+  }
+
+  function detalleDe(event) {
+    const d = event.data || {};
+    switch (event.type) {
+      case 'comment': return d.comment || '';
+      case 'gift': {
+        const cant = d.cantidad ? ' x' + d.cantidad : '';
+        return (d.giftName || 'Regalo') + cant;
+      }
+      case 'like': return d.likes ? '+' + d.likes + ' likes' : '';
+      case 'viewers': return d.viewerCount != null ? d.viewerCount + ' espectadores' : '';
+      case 'status': return d.live ? 'En directo' : (d.motivo || 'Sin conexión');
+      default: return '';
+    }
+  }
+
+  function crearAvatar(d, apodo) {
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    const inicial = (apodo || '?').trim().charAt(0).toUpperCase() || '?';
+    av.textContent = inicial;
+    if (d.avatar) {
+      const img = new Image();
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.onload = () => { av.textContent = ''; av.appendChild(img); };
+      img.src = d.avatar;
+    }
+    return av;
+  }
+
+  function mostrar(event) {
+    if (!event || !event.type) return;
+    const d = event.data || {};
+    const apodo = d.nickname || d.uniqueId || (event.type === 'status' || event.type === 'viewers' ? 'Directo' : 'Anónimo');
+
+    const card = document.createElement('div');
+    card.className = 'evento t-' + (TIPOS[event.type] ? event.type : 'join');
+
+    const cuerpo = document.createElement('div');
+    cuerpo.className = 'cuerpo';
+    cuerpo.appendChild(texto('apodo', apodo));
+    cuerpo.appendChild(texto('tipo', TIPOS[event.type] || event.type));
+    const detalle = detalleDe(event);
+    if (detalle) cuerpo.appendChild(texto('detalle', detalle));
+
+    card.appendChild(crearAvatar(d, apodo));
+    card.appendChild(cuerpo);
+    lista.appendChild(card);
+
+    while (lista.children.length > MAX_EVENTOS) lista.firstElementChild.remove();
+
+    setTimeout(() => {
+      card.classList.add('saliendo');
+      setTimeout(() => card.remove(), 400);
+    }, DURACION_MS);
+  }
+
+  const username = new URLSearchParams(location.search).get('user');
+
+  if (!username) {
+    document.body.textContent = 'Falta el usuario del overlay.';
+  } else {
+    const connection = window.OverlayClient.connect({
+      username,
+      onEvent: mostrar,
+      onError(error) {
+        console.error('No se pudo conectar el overlay:', error.message);
+      }
+    });
+    window.addEventListener('pagehide', () => connection.disconnect(), { once: true });
+  }
+</script>
+</body>
+</html>
