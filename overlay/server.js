@@ -43,7 +43,10 @@ const whatsapp = new Client({
     clientId: 'registration',
     dataPath: path.join(__dirname, '.wwebjs_auth'),
   }),
-  puppeteer: { headless: true },
+  puppeteer: {
+    headless: true,
+    args: ['--disable-dev-shm-usage', '--no-sandbox', '--disable-setuid-sandbox'],
+  },
 });
 const registrationChallenges = new Map();
 const registrationSendAttempts = new Map();

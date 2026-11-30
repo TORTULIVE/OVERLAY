@@ -105,6 +105,24 @@ El lanzador conjunto detiene procesos que ocupen los puertos configurados, esper
 
 Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `api` o `overlay`, respectivamente. Cada carpeta tiene su propio `package.json`, lockfile y `.env.example`; el `.env` real y `node_modules` están excluidos de Git.
 
+## Despliegue del overlay en EasyPanel
+
+1. Crea un servicio de tipo **App** conectado al repositorio y configura `overlay` como directorio raíz. EasyPanel encontrará `overlay/Dockerfile` automáticamente.
+2. Expón el puerto interno `8080` y activa HTTPS en el dominio público.
+3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `GAS_API_URL`, `GAS_API_KEY` y `OVERLAY_GATEWAY_KEY`. Los secretos deben coincidir con los de la API y GAS según corresponda; no agregues comillas.
+4. Agrega un volumen persistente con ruta de montaje `/app/.wwebjs_auth` para conservar la sesión de WhatsApp entre despliegues.
+5. Despliega el servicio. Si agregas plantillas, inclúyelas en el repositorio dentro de `overlay/overlays/` antes de redeplegar.
+
+La API es un servicio separado y también debe desplegarse:
+
+1. Crea otro servicio **App** desde el mismo repositorio, esta vez con `api` como directorio raíz. EasyPanel usará `api/Dockerfile`.
+2. Expón el puerto interno `8080` y asigna un dominio HTTPS para el panel.
+3. Configura `PORT=8080`, `GAS_API_URL`, `GAS_API_KEY`, `ADMIN_KEY` y `OVERLAY_GATEWAY_KEY`. Usa el mismo `GAS_API_KEY` que GAS y el mismo `OVERLAY_GATEWAY_KEY` que el overlay.
+4. Configura `OVERLAY_INTERNAL_URL` con la dirección privada del servicio overlay de EasyPanel, por ejemplo `http://<nombre-del-servicio-overlay>:8080`; verifica que ambos servicios compartan la red privada.
+5. Despliega la API. No requiere volumen persistente: sus usuarios conectados, sesiones LIVE y estadísticas viven en memoria y se reinician al redeplegar.
+
+Sin la API, el overlay puede servir la interfaz, pero no podrá retransmitir eventos LIVE.
+
 ## Flujo operativo
 
 Desde el panel administrativo, el botón **WhatsApp** abre una página protegida para escanear el QR y consultar el estado, el número emisor y los últimos mensajes enviados. El historial vive solo en memoria, conserva hasta 100 envíos por proceso, enmascara los destinatarios y oculta los códigos OTP; no se guarda en Sheets.
