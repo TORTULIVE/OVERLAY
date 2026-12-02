@@ -51,6 +51,7 @@ OVERLAY_PORT=8080
 HOST=0.0.0.0
 API_URL=https://api.example.com
 OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
+OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 ```
 
 | Variable | Uso |
@@ -64,13 +65,14 @@ OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
 | `GAS_API_URL` | En `api\.env`, URL pública de despliegue de Apps Script |
 | `GAS_API_KEY` | En `api\.env`, secreto enviado a GAS |
 | `OVERLAY_GATEWAY_KEY` | En ambos archivos, secreto para autenticar la conexión servidor a servidor |
+| `OVERLAY_ADMIN_KEY` | En `overlay\.env`, contraseña para administrar las plantillas en `/admin/plantillas` |
 | `EVOLUTION_API_URL` | En `api\.env`, URL base de Evolution API |
 | `EVOLUTION_API_KEY` | En `api\.env`, clave enviada en el encabezado `apikey` |
 | `EVOLUTION_INSTANCE` | En `api\.env`, instancia de Evolution que enviará los códigos |
 | `ADMIN_KEY` | En `api\.env`, clave obligatoria del panel y las rutas administrativas |
 | `SYNC_MS` | En `api\.env`, milisegundos entre revalidaciones automaticas; predeterminado `60000` |
 
-No publiques `GAS_API_KEY`, `ADMIN_KEY`, `OVERLAY_GATEWAY_KEY` ni `EVOLUTION_API_KEY` en el navegador, el repositorio ni las URLs. Solo la API accede a GAS y Evolution; el overlay usa `API_URL` y se autentica ante la API con `OVERLAY_GATEWAY_KEY`, que debe coincidir en ambos servicios. GAS debe tener el mismo `GAS_API_KEY` que la API en la propiedad de script `API_KEY`.
+No incluyas secretos en el repositorio, páginas públicas ni URLs. Las claves administrativas solo deben ingresarlas los administradores y enviarse por HTTPS. Solo la API accede a GAS y Evolution; el overlay usa `API_URL` y se autentica ante la API con `OVERLAY_GATEWAY_KEY`, que debe coincidir en ambos servicios. `OVERLAY_ADMIN_KEY` protege la administración de plantillas. GAS debe tener el mismo `GAS_API_KEY` que la API en la propiedad de script `API_KEY`.
 Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la disponibilidad de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
 
 Al iniciar, la API prueba la conexión con GAS y crea las hojas faltantes. El overlay no accede a GAS ni a Sheets: reenvía las solicitudes de validación y registro a la API mediante `OVERLAY_GATEWAY_KEY`. `Log` y `error` se crean vacías con encabezados solo si no existen. `RegistroError` se crea para guardar fallos de verificación/envío y bloqueos anti-spam, con el WhatsApp enmascarado y una IP resumida; nunca se almacena el código enviado. `Config` se crea inicialmente así:
@@ -116,8 +118,11 @@ Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `a
 
 1. Crea un servicio de tipo **App** conectado al repositorio y configura `overlay` como directorio raíz. EasyPanel encontrará `overlay/Dockerfile` automáticamente.
 2. Expón el puerto interno `8080` y activa HTTPS en el dominio público.
-3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `API_URL` y `OVERLAY_GATEWAY_KEY`. El gateway debe coincidir con el configurado en la API; no agregues comillas.
-4. Despliega el servicio. Si agregas plantillas, inclúyelas en el repositorio dentro de `overlay/overlays/` antes de redeplegar.
+3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `API_URL`, `OVERLAY_GATEWAY_KEY` y un `OVERLAY_ADMIN_KEY` largo y único. El gateway debe coincidir con el configurado en la API; no agregues comillas.
+4. Monta un volumen persistente en `/data/overlays` para conservar las plantillas y su estado entre despliegues.
+5. Despliega el servicio y abre `https://TU_OVERLAY/admin/plantillas`. El navegador pedirá autenticación básica: usuario `admin` y la contraseña de `OVERLAY_ADMIN_KEY`.
+
+Desde esa ruta puedes subir un ZIP, publicar, archivar/restaurar o eliminar plantillas, y configurar por plantilla el indicador de conexión y la marca enlazada `tortu.live`. El indicador usa verde para conexión LIVE, amarillo para conectar/reintentar y rojo para fallos; la posición de la marca se puede elegir entre las cuatro esquinas. Un ZIP debe incluir `index.html` en la raíz o dentro de una única carpeta raíz. El primer volumen se inicializa con las plantillas incluidas en la imagen; las subidas posteriores quedan en el volumen y no requieren redeplegar.
 
 La API es un servicio separado y también debe desplegarse:
 
@@ -144,9 +149,9 @@ El botón de WhatsApp abre un chat con el programador en `+595 981 133313`. Si l
 
 Crear o listar usuarios no inicia una conexion TikTok. La conexion comienza cuando un overlay se autentica correctamente.
 
-## Plantillas disponibles
+## Plantillas y administración
 
-El directorio `overlay\overlays\` queda sin plantillas iniciales. Al agregar un archivo `.html` allí, el selector lo publica automáticamente; sus recursos opcionales pueden guardarse en `overlay\overlays\<slug>\`.
+Administra las plantillas desde `https://TU_OVERLAY/admin/plantillas`. Cada ZIP publicado se guarda en una carpeta propia con su HTML y recursos. Archivar oculta el overlay del selector sin borrar los archivos; eliminar borra permanentemente esa carpeta. La guía para preparar el ZIP está en [Contrato de plantillas](overlay/CONTRATO-PLANTILLAS.md).
 
 ## Estado en memoria
 

@@ -397,6 +397,8 @@ function identidadUsuario(data) {
 function conectar(user) {
   const s = sessions.get(user);
   if (!s || s.stopped) return;
+  s.state = 'connecting';
+  emitir(user, 'status', { live: false, state: s.state });
 
   const conn = new TikTokLiveConnection(user, {
     processInitialData: false,
@@ -405,8 +407,10 @@ function conectar(user) {
   });
   s.conn = conn;
 
-  const reintentar = (ms = 30000) => {
+  const reintentar = (ms = 30000, state = 'connecting') => {
     s.connected = false;
+    s.state = state;
+    emitir(user, 'status', { live: false, state });
     if (s.stopped) return;
     clearTimeout(s.timer);
     s.timer = setTimeout(() => conectar(user), ms);
@@ -454,11 +458,9 @@ function conectar(user) {
     emitir(user, 'viewers', { viewerCount: d.viewerCount ?? d.totalUser ?? d.total }));
 
   conn.on('streamEnd', () => {
-    emitir(user, 'status', { live: false });
     reintentar(60000);
   });
   conn.on('disconnected', () => {
-    emitir(user, 'status', { live: false });
     reintentar(15000);
   });
   conn.on('error', (e) => {
@@ -470,19 +472,26 @@ function conectar(user) {
     .then(() => conn.connect())
     .then((state) => {
       s.connected = true;
+      s.state = 'connected';
       console.log(`[${user}] conectado a room ${state.roomId}`);
-      emitir(user, 'status', { live: true, roomId: state.roomId });
+      emitir(user, 'status', { live: true, state: s.state, roomId: state.roomId });
     })
     .catch((e) => {
       console.log(`[${user}] no está en vivo o falló: ${e?.message || e}`);
       errorReporter.report(e, { accion: 'tiktok_connect', usuario: user });
-      reintentar(45000); // si aún no está en live, reintenta
+      reintentar(45000, 'error');
     });
 }
 
 function iniciarSesion(user) {
   if (sessions.has(user)) return;
-  sessions.set(user, { conn: null, timer: null, stopped: false, connected: false });
+  sessions.set(user, {
+    conn: null,
+    timer: null,
+    stopped: false,
+    connected: false,
+    state: 'connecting',
+  });
   try {
     conectar(user);
   } catch (e) {
@@ -598,7 +607,7 @@ io.on('connection', (socket) => {
   const initialStatus = {
     type: 'status',
     user,
-    data: { live: !!s?.connected },
+    data: { live: !!s?.connected, state: s?.state || 'connecting' },
     ts: Date.now(),
   };
   socket.emit('tiktok', initialStatus);

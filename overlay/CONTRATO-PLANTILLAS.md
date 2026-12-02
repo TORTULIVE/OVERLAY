@@ -6,19 +6,30 @@ Una plantilla es una pagina HTML estatica que muestra un juego o una visualizaci
 
 El navegador no se conecta directamente al API. No necesitas configurar GAS, Socket.IO, claves ni URLs del backend.
 
-## Donde guardar los archivos
+## Estructura de entrega
 
-Agrega un archivo HTML directamente en `overlay\overlays\`. El nombre, sin `.html`, sera el slug publico:
+Entrega un archivo ZIP con `index.html` y todos los recursos que utiliza la plantilla. Puedes ponerlos directamente en la raíz del ZIP:
 
 ```text
-overlay\overlays\mi-juego.html
-overlay\overlays\mi-juego\fondo.webp
-overlay\overlays\mi-juego\sonido.mp3
+mi-juego.zip
+  index.html
+  fondo.webp
+  sonido.mp3
 ```
 
-La plantilla se abre en `https://TU_OVERLAY/mi-juego/?user=USUARIO`. Usa solo letras minusculas, numeros y guiones en el nombre del archivo. El selector detecta las plantillas HTML automaticamente.
+También se acepta una única carpeta raíz dentro del ZIP:
 
-Los recursos propios del juego van en una carpeta con el mismo slug. Puedes referenciarlos desde la pagina con rutas relativas, por ejemplo `fondo.webp` o `sonido.mp3`.
+```text
+mi-juego.zip
+  mi-juego/
+    index.html
+    fondo.webp
+    sonido.mp3
+```
+
+Usa rutas relativas desde `index.html` para cargar los recursos, por ejemplo `fondo.webp` o `sonido.mp3`. El ZIP debe contener un solo `index.html` de entrada y no debe incluir ejecutables, enlaces simbólicos ni archivos ajenos al overlay.
+
+El identificador público (slug) lo asigna quien administra el overlay al subir el ZIP. Admite letras minúsculas, números y guiones; no incluyas el slug como parte obligatoria del nombre del ZIP.
 
 ## Interfaz con los eventos
 
@@ -92,8 +103,12 @@ Algunos datos pueden faltar segun el evento. Comprueba su existencia antes de us
 - Trata avatares e imagenes externas como opcionales: pueden estar ausentes o no cargar.
 - No incluyas secretos, llamadas a GAS, URL del API ni logica de validacion.
 
-## Publicacion
+## Publicación y revisión
 
-Al guardar el archivo HTML, el selector del overlay lo detecta automaticamente. Para que el panel administrativo del API tambien pueda abrirlo, agrega el slug a `OVERLAY_TEMPLATES` en el entorno del API y reinicia ese servicio.
+El administrador del servidor publica el ZIP desde `https://TU_OVERLAY/admin/plantillas`. Una vez publicado, la plantilla aparece en el selector y se abre en `https://TU_OVERLAY/<slug>/?user=USUARIO`. El administrador también puede archivar la plantilla para ocultarla temporalmente o eliminarla junto con todos sus recursos.
+
+Cada plantilla muestra por defecto un indicador compartido con el usuario y el estado de conexión: verde cuando TikTok está conectado, amarillo mientras conecta o reintenta, y rojo cuando falla. También incluye por defecto la marca clicable `tortu.live`, que enlaza al sitio de descarga. En el administrador se pueden activar o desactivar ambos elementos por plantilla y elegir una de las cuatro esquinas para la marca.
+
+Entrega el overlay probado en navegador con fondo transparente y rutas relativas. La administración y publicación se realizan en la app del overlay; no es necesario modificar el repositorio, el API, GAS ni sus variables de entorno.
 
 El contrato tecnico del servidor y los endpoints esta en [CONTRATO-OVERLAY.md](../CONTRATO-OVERLAY.md).

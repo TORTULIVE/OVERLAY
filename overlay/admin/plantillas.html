@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Administrar plantillas</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #10131b; color: #f2f4f8; }
+    body { max-width: 900px; margin: 0 auto; padding: 32px 20px; }
+    h1 { margin-bottom: 4px; }
+    p { color: #b7bfce; }
+    section { margin: 24px 0; padding: 20px; border: 1px solid #303747; border-radius: 12px; background: #181d28; }
+    form { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 2fr) auto; gap: 12px; align-items: end; }
+    label { display: grid; gap: 6px; color: #dce2ed; }
+    input:not([type="checkbox"]), select, button, .action { min-height: 40px; padding: 8px 12px; border: 1px solid #465168; border-radius: 7px; background: #111621; color: inherit; font: inherit; }
+    input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: #3e78e8; }
+    button, .action { cursor: pointer; text-decoration: none; }
+    button:hover, .action:hover { background: #283247; }
+    .primary { border-color: #3e78e8; background: #2459bd; }
+    .danger { border-color: #a74755; }
+    #message { min-height: 24px; margin: 12px 0 0; }
+    .error { color: #ff9a9a; }
+    .success { color: #8de0ad; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px 8px; border-bottom: 1px solid #303747; text-align: left; }
+    th { color: #b7bfce; }
+    td.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .empty { color: #b7bfce; text-align: center; }
+    @media (max-width: 650px) {
+      form { grid-template-columns: 1fr; }
+      table, tbody, tr, td { display: block; }
+      thead { display: none; }
+      tr { padding: 10px 0; border-bottom: 1px solid #303747; }
+      td { padding: 4px 0; border: 0; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Administrar plantillas</h1>
+  <p>Sube un ZIP con <code>index.html</code> y los recursos de una plantilla.</p>
+
+  <section>
+    <h2>Publicar plantilla</h2>
+    <form id="uploadForm">
+      <label>Identificador
+        <input id="slug" name="slug" required pattern="[a-z0-9][a-z0-9-]{0,63}" maxlength="64"
+          placeholder="mi-juego" autocomplete="off">
+      </label>
+      <label>Archivo ZIP
+        <input id="zip" name="zip" type="file" accept=".zip,application/zip" required>
+      </label>
+      <button class="primary" type="submit">Subir y publicar</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+  </section>
+
+  <section>
+    <h2>Plantillas</h2>
+    <table>
+      <thead><tr><th>Identificador</th><th>Estado</th><th>Indicador</th><th>Marca de agua</th><th>Acciones</th></tr></thead>
+      <tbody id="templates"></tbody>
+    </table>
+  </section>
+
+  <script>
+    const table = document.querySelector('#templates');
+    const message = document.querySelector('#message');
+
+    function showMessage(text, kind = '') {
+      message.textContent = text;
+      message.className = kind;
+    }
+
+    async function request(url, options = {}) {
+      const response = await fetch(url, { cache: 'no-store', ...options });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Error HTTP ${response.status}`);
+      return data;
+    }
+
+    async function savePreferences(template, changes, successMessage) {
+      const preferences = { ...template, ...changes };
+      await request(`/admin/api/plantillas/${encodeURIComponent(template.slug)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          archived: preferences.archived,
+          indicatorEnabled: preferences.indicatorEnabled,
+          watermarkEnabled: preferences.watermarkEnabled,
+          watermarkPosition: preferences.watermarkPosition,
+        }),
+      });
+      showMessage(successMessage, 'success');
+      await refresh();
+    }
+
+    function checkboxSetting(template, property, text) {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = template[property];
+      checkbox.setAttribute('aria-label', `${text}: ${template.slug}`);
+      checkbox.addEventListener('change', async () => {
+        try {
+          await savePreferences(
+            template,
+            { [property]: checkbox.checked },
+            `${text} ${checkbox.checked ? 'activada' : 'desactivada'} para ${template.slug}.`,
+          );
+        } catch (error) {
+          showMessage(error.message, 'error');
+          await refresh();
+        }
+      });
+      const caption = document.createElement('span');
+      caption.textContent = text;
+      label.append(checkbox, caption);
+      return label;
+    }
+
+    async function refresh() {
+      const templates = await request('/admin/api/plantillas');
+      table.replaceChildren();
+      if (!templates.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.className = 'empty';
+        cell.textContent = 'Todavía no hay plantillas.';
+        row.append(cell);
+        table.append(row);
+        return;
+      }
+
+      for (const template of templates) {
+        const row = document.createElement('tr');
+        const name = document.createElement('td');
+        name.textContent = template.slug;
+        const status = document.createElement('td');
+        status.textContent = template.archived ? 'Archivada' : 'Publicada';
+        const indicator = document.createElement('td');
+        indicator.append(checkboxSetting(template, 'indicatorEnabled', 'Conexión'));
+        const watermark = document.createElement('td');
+        const watermarkControls = document.createElement('div');
+        watermarkControls.style.cssText = 'display:grid;gap:6px';
+        watermarkControls.append(checkboxSetting(template, 'watermarkEnabled', 'tortu.live'));
+        const position = document.createElement('select');
+        position.setAttribute('aria-label', `Posición de la marca de agua: ${template.slug}`);
+        for (const [value, caption] of [
+          ['top-left', 'Arriba a la izquierda'],
+          ['top-right', 'Arriba a la derecha'],
+          ['bottom-left', 'Abajo a la izquierda'],
+          ['bottom-right', 'Abajo a la derecha'],
+        ]) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = caption;
+          option.selected = template.watermarkPosition === value;
+          position.append(option);
+        }
+        position.disabled = !template.watermarkEnabled;
+        position.addEventListener('change', async () => {
+          try {
+            await savePreferences(
+              template,
+              { watermarkPosition: position.value },
+              `Posición de la marca actualizada para ${template.slug}.`,
+            );
+          } catch (error) {
+            showMessage(error.message, 'error');
+            await refresh();
+          }
+        });
+        watermarkControls.append(position);
+        watermark.append(watermarkControls);
+        const actions = document.createElement('td');
+        actions.className = 'actions';
+
+        if (!template.archived) {
+          const open = document.createElement('a');
+          open.className = 'action';
+          open.href = `/${encodeURIComponent(template.slug)}/`;
+          open.target = '_blank';
+          open.rel = 'noopener';
+          open.textContent = 'Abrir';
+          actions.append(open);
+        }
+
+        const archive = document.createElement('button');
+        archive.textContent = template.archived ? 'Restaurar' : 'Archivar';
+        archive.addEventListener('click', async () => {
+          try {
+            await savePreferences(
+              template,
+              { archived: !template.archived },
+              template.archived ? 'Plantilla restaurada.' : 'Plantilla archivada.',
+            );
+          } catch (error) {
+            showMessage(error.message, 'error');
+          }
+        });
+
+        const remove = document.createElement('button');
+        remove.className = 'danger';
+        remove.textContent = 'Eliminar';
+        remove.addEventListener('click', async () => {
+          if (!confirm(`¿Eliminar permanentemente "${template.slug}" y todos sus archivos?`)) return;
+          try {
+            await request(`/admin/api/plantillas/${encodeURIComponent(template.slug)}`, { method: 'DELETE' });
+            showMessage('Plantilla eliminada.', 'success');
+            await refresh();
+          } catch (error) {
+            showMessage(error.message, 'error');
+          }
+        });
+
+        actions.append(archive, remove);
+        row.append(name, status, indicator, watermark, actions);
+        table.append(row);
+      }
+    }
+
+    document.querySelector('#uploadForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const slug = document.querySelector('#slug').value.trim().toLowerCase();
+      const file = document.querySelector('#zip').files[0];
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)) {
+        showMessage('Usa letras minúsculas, números y guiones; empieza con letra o número.', 'error');
+        return;
+      }
+      if (!file) return;
+      showMessage('Subiendo y validando el ZIP…');
+      try {
+        await request(`/admin/api/plantillas/${encodeURIComponent(slug)}/upload`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/zip' },
+          body: file,
+        });
+        event.target.reset();
+        showMessage('Plantilla publicada correctamente.', 'success');
+        await refresh();
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
+    });
+
+    refresh().catch((error) => showMessage(error.message, 'error'));
+  </script>
+</body>
+</html>

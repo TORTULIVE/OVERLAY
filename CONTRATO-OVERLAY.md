@@ -3,7 +3,7 @@
 ## Servidor estatico
 
 `overlay\server.js` escucha en `OVERLAY_PORT`, predeterminado `8080`, y en `HOST`, predeterminado `0.0.0.0`.
-El servidor requiere `API_URL` con el origen de la API y `OVERLAY_GATEWAY_KEY`, configurado con el mismo secreto que usa la API, para validar usuarios, registrar pruebas, solicitar códigos y crear la conexión privada entre ambos servicios. No necesita credenciales de GAS ni Evolution.
+El servidor requiere `API_URL` con el origen de la API, `OVERLAY_GATEWAY_KEY` compartido con la API y `OVERLAY_ADMIN_KEY` para administrar plantillas. No necesita credenciales de GAS ni Evolution. `OVERLAYS_DIR` define el directorio de plantillas; por defecto es `overlay\overlays\`.
 
 El envío de códigos de registro se realiza desde la API mediante Evolution API. El overlay no necesita configurar ni conoce sus credenciales.
 
@@ -13,6 +13,11 @@ Las rutas principales son:
 |---|---|
 | `GET /` | Selector de plantillas |
 | `GET /__overlays.json` | Array de slugs disponibles |
+| `GET /admin/plantillas` | Administrador protegido de plantillas |
+| `GET /admin/api/plantillas` | Lista publicada y archivada para el administrador |
+| `POST /admin/api/plantillas/:slug/upload` | Valida y publica un ZIP de plantilla |
+| `PATCH /admin/api/plantillas/:slug` | Archiva o restaura con `{ "archived": true/false }` |
+| `DELETE /admin/api/plantillas/:slug` | Elimina permanentemente una plantilla y sus recursos |
 | `POST /register/request-code` | Reenvía los datos de registro a la API; devuelve el desafío OTP o el alta de respaldo |
 | `POST /register/confirm` | Reenvía a la API la confirmación del desafío OTP |
 | `POST /resolve` | Valida un usuario y devuelve su fecha de vencimiento |
@@ -24,7 +29,21 @@ Las rutas principales son:
 | `GET /<slug>/...` | Recursos de `overlay\overlays\<slug>\` |
 | `GET /_plantilla/<slug>/` | Ruta compartida heredada; devuelve `carrera-pais-1` si existe como plantilla disponible |
 
-Los slugs se obtienen de los archivos `.html` de `overlay\overlays\`. Se normalizan a minusculas y solo admiten letras, numeros y guiones.
+Los slugs se obtienen de los archivos `.html` heredados y de carpetas con `index.html` dentro de `OVERLAYS_DIR`. Se normalizan a minusculas y solo admiten letras, numeros y guiones.
+
+## Administracion y publicación de plantillas
+
+Abre `/admin/plantillas` en el dominio del overlay. La autenticación HTTP Basic usa el usuario fijo `admin` y la contraseña `OVERLAY_ADMIN_KEY`. Los cambios requieren origen del mismo dominio.
+
+El ZIP se envía como cuerpo `application/zip` y puede contener `index.html` en la raíz o todos sus archivos bajo una única carpeta raíz. El HTML y sus recursos quedan en `OVERLAYS_DIR/<slug>/`; el selector los publica automáticamente. El slug admite hasta 64 letras minúsculas, números y guiones, empezando por letra o número. No se reemplaza una plantilla existente: primero hay que eliminarla o elegir otro slug.
+
+Por seguridad, el servidor limita el ZIP comprimido a 25 MB, el contenido extraído a 100 MB, cada archivo a 25 MB y el total a 1000 archivos. Rechaza rutas fuera de la carpeta, duplicados, archivos cifrados y enlaces simbólicos. El contenido publicado es HTML estático; solo sube archivos de diseñadores de confianza.
+
+**Archivar** impide que el slug aparezca en el selector y que se sirva la plantilla, pero conserva sus archivos y permite restaurarla. **Eliminar** borra la carpeta y no se puede deshacer desde el administrador.
+
+Cada plantilla tiene opciones persistentes e independientes para el indicador de conexión y la marca `tortu.live`, ambas habilitadas al publicar. El indicador muestra el usuario de la URL y cambia entre verde (LIVE conectado), amarillo (conectando/reintentando) y rojo (fallo). La marca enlaza a `https://tortu.live` y se puede ubicar en cualquiera de las cuatro esquinas. Las opciones se actualizan desde el administrador sin volver a subir el ZIP.
+
+En Docker, configura un volumen persistente montado en `/data/overlays` (el `Dockerfile` declara ese punto de montaje). La primera inicialización copia allí las plantillas incluidas en la imagen. Si no se monta almacenamiento persistente, el contenido subido puede perderse al reemplazar el contenedor. En desarrollo, el directorio predeterminado `overlay\overlays\` permite seguir usando plantillas guardadas en el repositorio.
 
 ## URL universal
 
@@ -133,7 +152,7 @@ Los errores de registro y validación se muestran en la consola del servidor; no
 
 ## Plantillas
 
-No se incluyen plantillas inicialmente. Agrega un archivo HTML estático a `overlay\overlays\`; el selector lo detectará y lo mostrará después de validar al usuario. Los recursos específicos pueden guardarse en una carpeta `overlay\overlays\<slug>\`.
+Las plantillas nuevas se publican desde `/admin/plantillas` subiendo un ZIP. Cada overlay usa una carpeta `overlay\overlays\<slug>\` con `index.html` y sus recursos. Las plantillas antiguas guardadas como `overlay\overlays\<slug>.html` siguen siendo compatibles.
 
 ## Eventos en vivo
 
@@ -200,6 +219,7 @@ El service worker:
 
 - Cachea el manifiesto, iconos, selector y plantillas descubiertas
 - Cachea el cliente compartido `/overlay-client.js`
+- Cachea la capa compartida `/overlay-chrome.js` del indicador y la marca
 - Cachea plantillas cuando una respuesta contiene `X-Overlay-Template: true`
 - No intercepta llamadas a `/socket.io/`
 - Sirve recursos cacheados cuando el servidor es inaccesible

@@ -23,6 +23,16 @@
     let disconnected = false;
     const reportError = typeof onError === 'function' ? onError : () => {};
     const reportStatus = typeof onStatus === 'function' ? onStatus : () => {};
+    const updateStatus = (status) => {
+      reportStatus(status);
+      window.__overlayConnectionState = status;
+      window.dispatchEvent(new CustomEvent('overlay:connection-status', { detail: status }));
+    };
+    const updateError = (error) => {
+      reportError(error);
+      updateStatus({ state: 'error', message: error.message });
+    };
+    updateStatus({ state: 'connecting' });
 
     void (async () => {
       try {
@@ -43,14 +53,27 @@
         if (disconnected) return;
 
         socket = window.io({ auth: { username } });
-        socket.on('connect', () => reportStatus({ state: 'connecting' }));
-        socket.on('gateway_status', reportStatus);
-        socket.on('connect_error', reportError);
-        socket.on('disconnect', (reason) =>
-          reportStatus({ state: 'disconnected', message: reason }));
-        if (typeof onEvent === 'function') socket.on('tiktok', onEvent);
+        socket.on('connect', () => updateStatus({ state: 'connecting' }));
+        socket.on('gateway_status', (status) => updateStatus({
+          ...status,
+          state: status.state === 'connected' ? 'connecting' : status.state,
+        }));
+        socket.on('connect_error', updateError);
+        socket.on('disconnect', (reason) => updateStatus({
+          state: reason === 'io server disconnect' ? 'error' : 'connecting',
+          message: reason,
+        }));
+        socket.on('tiktok', (event) => {
+          if (event?.type === 'status') {
+            updateStatus({
+              state: event.data?.live === true ? 'connected' : event.data?.state || 'connecting',
+              message: event.data?.message || event.data?.motivo,
+            });
+          }
+          if (typeof onEvent === 'function') onEvent(event);
+        });
       } catch (error) {
-        if (!disconnected) reportError(error);
+        if (!disconnected) updateError(error);
       }
     })();
 

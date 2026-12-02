@@ -3,24 +3,37 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { io: connectToApi } = require('socket.io-client');
 const {
+  deleteOverlay,
   getOverlayAssetsDirectory,
+  getOverlayPreferences,
   getOverlayTemplate,
+  listAllOverlayTemplates,
   listOverlayTemplates,
+  normalizarSlug,
+  setOverlayPreferences,
 } = require('./templates');
+const { installOverlayZip } = require('./template-upload');
 const { createErrorReporter } = require('./error-reporter');
 
 const PORT = Number(process.env.OVERLAY_PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
-const { API_URL = '', OVERLAY_GATEWAY_KEY } = process.env;
+const {
+  API_URL = '',
+  OVERLAY_GATEWAY_KEY,
+  OVERLAY_ADMIN_KEY,
+} = process.env;
 if (!OVERLAY_GATEWAY_KEY) throw new Error('Configura OVERLAY_GATEWAY_KEY en .env');
+if (!OVERLAY_ADMIN_KEY) throw new Error('Configura OVERLAY_ADMIN_KEY en .env');
 const pwaDirectory = path.join(__dirname, 'pwa');
+const adminDirectory = path.join(__dirname, 'admin');
 const app = express();
 const errorReporter = createErrorReporter({
   source: 'overlay',
-  secrets: [OVERLAY_GATEWAY_KEY],
+  secrets: [OVERLAY_GATEWAY_KEY, OVERLAY_ADMIN_KEY],
 });
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -55,6 +68,33 @@ function reportarError(error, req, res, contexto = {}) {
   });
 }
 
+function administrarPlantillas(req, res, next) {
+  const authorization = req.get('authorization') || '';
+  const match = /^Basic ([A-Za-z0-9+/]+=*)$/.exec(authorization);
+  let credentials = '';
+  if (match) credentials = Buffer.from(match[1], 'base64').toString('utf8');
+
+  const provided = Buffer.from(credentials);
+  const expected = Buffer.from(`admin:${OVERLAY_ADMIN_KEY}`);
+  const authorized = provided.length === expected.length
+    && crypto.timingSafeEqual(provided, expected);
+  if (authorized) return next();
+
+  res.set('WWW-Authenticate', 'Basic realm="Administracion de plantillas", charset="UTF-8"');
+  res.set('Cache-Control', 'no-store');
+  return res.status(401).send('Autenticacion requerida.');
+}
+
+function validarOrigenAdmin(req, res, next) {
+  try {
+    const origin = new URL(req.get('origin') || '');
+    if (origin.host !== req.get('host')) return res.sendStatus(403);
+    return next();
+  } catch {
+    return res.sendStatus(403);
+  }
+}
+
 async function enviarAPI(ruta, datos, timeoutMs = 10000) {
   const apiUrl = normalizarUrl(API_URL);
   if (!apiUrl || !OVERLAY_GATEWAY_KEY) {
@@ -79,9 +119,77 @@ async function enviarAPI(ruta, datos, timeoutMs = 10000) {
 
 app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/admin/plantillas', administrarPlantillas, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(adminDirectory, 'plantillas.html'));
+});
+app.get('/admin/api/plantillas', administrarPlantillas, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(listAllOverlayTemplates());
+});
+app.post(
+  '/admin/api/plantillas/:slug/upload',
+  administrarPlantillas,
+  validarOrigenAdmin,
+  express.raw({ type: 'application/zip', limit: '25mb' }),
+  async (req, res) => {
+    const slug = normalizarSlug(req.params.slug);
+    if (!slug) return res.status(400).json({ error: 'Identificador de plantilla inválido.' });
+    if (!Buffer.isBuffer(req.body)) {
+      return res.status(415).json({ error: 'Envía el archivo como application/zip.' });
+    }
+    try {
+      await installOverlayZip(slug, req.body);
+      return res.status(201).json({ ok: true, slug });
+    } catch (error) {
+      if (error.status) return res.status(error.status).json({ error: error.message });
+      if (error.code) {
+        console.error('[Plantillas] No se pudo guardar el ZIP:', error.message);
+        return res.status(500).json({ error: 'No se pudo guardar la plantilla.' });
+      }
+      return res.status(400).json({ error: error.message || 'El ZIP no es válido.' });
+    }
+  },
+);
+app.patch(
+  '/admin/api/plantillas/:slug',
+  administrarPlantillas,
+  validarOrigenAdmin,
+  (req, res) => {
+    const slug = normalizarSlug(req.params.slug);
+    const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+    if (!slug
+      || typeof archived !== 'boolean'
+      || typeof indicatorEnabled !== 'boolean'
+      || typeof watermarkEnabled !== 'boolean'
+      || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+      return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas.' });
+    }
+    const preferences = { archived, indicatorEnabled, watermarkEnabled, watermarkPosition };
+    if (!setOverlayPreferences(slug, preferences)) {
+      return res.status(404).json({ error: 'No se encontró la plantilla.' });
+    }
+    return res.json({ ok: true, slug, ...preferences });
+  },
+);
+app.delete(
+  '/admin/api/plantillas/:slug',
+  administrarPlantillas,
+  validarOrigenAdmin,
+  (req, res) => {
+    const slug = normalizarSlug(req.params.slug);
+    if (!slug) return res.status(400).json({ error: 'Identificador de plantilla inválido.' });
+    if (!deleteOverlay(slug)) return res.status(404).json({ error: 'No se encontró la plantilla.' });
+    return res.json({ ok: true, slug });
+  },
+);
 app.get('/overlay-client.js', (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'overlay-client.js'));
+});
+app.get('/overlay-chrome.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'overlay-chrome.js'));
 });
 app.get('/__overlays.json', (req, res) => res.json(listOverlayTemplates()));
 app.post('/register/request-code', async (req, res) => {
@@ -217,20 +325,36 @@ io.on('connection', (socket) => {
   });
   socket.on('disconnect', () => apiSocket.disconnect());
 });
-app.get('/_plantilla/:slug', (req, res) => {
+app.get('/_plantilla/:slug', (req, res, next) => {
   const slug = String(req.params.slug || '').toLowerCase();
   if (!listOverlayTemplates().includes(slug)) return res.sendStatus(404);
   const template = getOverlayTemplate('carrera-pais-1');
   if (!template) return res.sendStatus(503);
-  res.set('X-Overlay-Template', 'true');
-  return res.sendFile(template);
+  return sendOverlayTemplate(template, slug, res, next);
 });
+
+function sendOverlayTemplate(template, slug, res, next) {
+  fs.readFile(template, 'utf8', (error, html) => {
+    if (error) return next(error);
+    const preferences = getOverlayPreferences(slug);
+    if (preferences.indicatorEnabled || preferences.watermarkEnabled) {
+      const chromeScript = `<script src="/overlay-chrome.js" data-slug="${slug}" data-indicator="${preferences.indicatorEnabled}" data-watermark="${preferences.watermarkEnabled}" data-watermark-position="${preferences.watermarkPosition}"></script>`;
+      const bodyTag = /<\/body\s*>/i;
+      html = bodyTag.test(html)
+        ? html.replace(bodyTag, `${chromeScript}</body>`)
+        : `${html}${chromeScript}`;
+    }
+    res.set('Cache-Control', 'no-cache');
+    res.set('X-Overlay-Template', 'true');
+    return res.type('html').send(html);
+  });
+}
+
 app.use('/:slug', (req, res, next) => {
   const template = getOverlayTemplate(req.params.slug);
   if (!template) return res.sendStatus(404);
   if (req.path === '/' || req.path.toLowerCase() === '/index.html') {
-    res.set('X-Overlay-Template', 'true');
-    return res.sendFile(template);
+    return sendOverlayTemplate(template, req.params.slug, res, next);
   }
 
   const assetsDirectory = getOverlayAssetsDirectory(req.params.slug);
@@ -251,8 +375,11 @@ function normalizarUrl(value) {
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   console.error('Error HTTP no controlado en overlays:', error.stack || error.message || error);
-  reportarError(error, req, res, { accion: 'http_unhandled', estadoHttp: 500 });
-  return res.status(500).json({ error: 'internal_error' });
+  const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600
+    ? error.status
+    : 500;
+  reportarError(error, req, res, { accion: 'http_unhandled', estadoHttp: status });
+  return res.status(status).json({ error: status === 413 ? 'request_too_large' : 'internal_error' });
 });
 
 server.listen(PORT, HOST, () => {

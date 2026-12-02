@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tiktok-live-overlay-pwa-5';
+const CACHE_NAME = 'tiktok-live-overlay-pwa-6';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -11,6 +11,7 @@ self.addEventListener('install', (event) => {
         '/__overlays.json',
         '/',
         '/overlay-client.js',
+        '/overlay-chrome.js',
         '/manifest.webmanifest',
         '/icons/icon-192.png',
         '/icons/icon-512.png',
@@ -35,6 +36,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   const isPwaAsset = url.pathname === '/manifest.webmanifest'
     || url.pathname === '/overlay-client.js'
+    || url.pathname === '/overlay-chrome.js'
     || url.pathname === '/__overlays.json'
     || url.pathname.startsWith('/icons/');
 
