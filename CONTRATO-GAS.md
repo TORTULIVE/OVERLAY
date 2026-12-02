@@ -92,7 +92,7 @@ usuario
 
 ### RegistroError
 
-GAS crea `RegistroError` con estos encabezados solo si la pestaña no existe. Aquí se anotan únicamente fallos de verificación y bloqueos anti-spam; nunca se guardan códigos ni números completos de WhatsApp:
+GAS crea `RegistroError` con estos encabezados solo si la pestaña no existe. Aquí se anotan fallos de envío/verificación y bloqueos anti-spam; nunca se guardan códigos ni números completos de WhatsApp:
 
 ```text
 fecha_hora
@@ -119,7 +119,7 @@ Una clave ausente o incorrecta devuelve `false`.
 
 ### Inicializar hojas
 
-Al iniciar, API y Overlay envían esta acción autenticada para comprobar la conexión a Sheets y crear las pestañas faltantes con sus encabezados:
+Al iniciar, solo la API envía esta acción autenticada para comprobar la conexión a Sheets y crear las pestañas faltantes con sus encabezados. El servidor de overlays no se conecta directamente a GAS:
 
 ```json
 {
@@ -128,7 +128,7 @@ Al iniciar, API y Overlay envían esta acción autenticada para comprobar la con
 }
 ```
 
-Inicializa `Usuario`, `Config`, `Log`, `error` y `RegistroError`. `Log` y `error` se crean vacías con encabezados solo si faltan; `RegistroError` se crea para guardar intentos fallidos. Devuelve `{ "ok": true, "hojas": [...] }`. Si Sheets no está disponible o la configuración no es válida, GAS responde con un error y el servidor lo muestra en su log.
+Inicializa `Usuario`, `Config`, `Log`, `error` y `RegistroError`. `Log` y `error` se crean vacías con encabezados solo si faltan; `RegistroError` se crea para guardar intentos fallidos. Devuelve `{ "ok": true, "hojas": [...] }`. Si Sheets no está disponible o la configuración no es válida, GAS responde con un error y la API lo muestra en su log.
 
 ### Comprobar usuario para registro
 
@@ -146,7 +146,7 @@ Devuelve `{ "disponible": true }` o `{ "disponible": false }`.
 
 ### Registrar una prueba
 
-Tras comprobar el código de WhatsApp, el servidor de overlays reenvía esta acción a GAS sin exponer la clave:
+Tras comprobar el código de WhatsApp, la API envía esta acción a GAS sin exponer la clave:
 
 ```json
 {
@@ -166,7 +166,7 @@ Tras comprobar el código de WhatsApp, el servidor de overlays reenvía esta acc
 
 GAS valida el usuario, el teléfono E.164, el país/prefijo y la geolocalización, impide registrar otra vez un usuario ya existente y crea una fila con estado `TRUE`, teléfono, país, ubicación, fecha de registro, fecha de vencimiento y fecha de pago. La prueba dura 8 días calendario desde el alta, inclusive en el día de vencimiento, independientemente de `DIAS_SERVICIO`.
 
-El backend solo llama a esta acción después de comprobar el código de WhatsApp. Un código incorrecto nunca crea ni modifica una fila de `Usuario`.
+La API solo llama a esta acción después de comprobar el código de WhatsApp. Un código incorrecto nunca crea ni modifica una fila de `Usuario`.
 
 Respuesta:
 
@@ -285,7 +285,7 @@ GAS no implementa acciones para guardar logs o errores operativos en Sheets. Las
 
 ### Auditar un fallo de registro
 
-El backend anota en `RegistroError` códigos incorrectos/vencidos, intentos agotados, fallos de envío y límites anti-spam. La solicitud autenticada contiene solo el número enmascarado y un hash de IP:
+La API anota en `RegistroError` códigos incorrectos/vencidos, intentos agotados, fallos de envío y límites anti-spam. La solicitud autenticada contiene solo el número enmascarado y un hash de IP:
 
 ```json
 {

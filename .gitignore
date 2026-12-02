@@ -2,8 +2,6 @@
 .env.*
 !.env.example
 node_modules/
-.wwebjs_auth/
-.wwebjs_cache/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*

@@ -33,11 +33,14 @@ Cada servicio tiene su propio archivo `.env`, que no debe subirse a Git. Copia l
 ```dotenv
 # api\.env
 PORT=80
+HOST=0.0.0.0
 GAS_API_URL=https://script.google.com/macros/s/IMPLEMENTACION/exec
 GAS_API_KEY=secreto_compartido
+EVOLUTION_API_URL=https://evolution.example.com
+EVOLUTION_API_KEY=secreto_de_evolution
+EVOLUTION_INSTANCE=nombre_de_instancia
 ADMIN_KEY=clave_administrativa
 OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
-OVERLAY_INTERNAL_URL=http://127.0.0.1:8080
 SYNC_MS=60000
 OVERLAY_TEMPLATES=
 ```
@@ -45,8 +48,8 @@ OVERLAY_TEMPLATES=
 ```dotenv
 # overlay\.env
 OVERLAY_PORT=8080
-GAS_API_URL=https://script.google.com/macros/s/IMPLEMENTACION/exec
-GAS_API_KEY=secreto_compartido
+HOST=0.0.0.0
+API_URL=https://api.example.com
 OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
 ```
 
@@ -54,19 +57,23 @@ OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
 |---|---|
 | `PORT` | Puerto HTTP de la API; predeterminado `80` |
 | `OVERLAY_PORT` | Puerto del servidor de overlays; predeterminado `8080` |
+| `HOST` | Interfaz de red de escucha en ambos servicios; predeterminado `0.0.0.0`; usa `127.0.0.1` para desarrollo local |
+| `API_URL` | En `overlay\.env`, origen público de la API que sirve de puente a GAS y Evolution |
 | `OVERLAY_ORIGINS` | Opcional en `api\.env`; CORS para clientes Socket.IO externos. El overlay integrado no la necesita |
 | `OVERLAY_TEMPLATES` | En `api\.env`, slugs que muestra el panel, separados por comas |
-| `GAS_API_URL` | En ambos archivos, URL publica de despliegue de Apps Script |
-| `GAS_API_KEY` | En ambos archivos, secreto enviado a GAS; debe coincidir |
+| `GAS_API_URL` | En `api\.env`, URL pública de despliegue de Apps Script |
+| `GAS_API_KEY` | En `api\.env`, secreto enviado a GAS |
 | `OVERLAY_GATEWAY_KEY` | En ambos archivos, secreto para autenticar la conexión servidor a servidor |
+| `EVOLUTION_API_URL` | En `api\.env`, URL base de Evolution API |
+| `EVOLUTION_API_KEY` | En `api\.env`, clave enviada en el encabezado `apikey` |
+| `EVOLUTION_INSTANCE` | En `api\.env`, instancia de Evolution que enviará los códigos |
 | `ADMIN_KEY` | En `api\.env`, clave obligatoria del panel y las rutas administrativas |
-| `OVERLAY_INTERNAL_URL` | En `api\.env`, URL local del servidor de overlays para consultar WhatsApp; predeterminado `http://127.0.0.1:8080` |
 | `SYNC_MS` | En `api\.env`, milisegundos entre revalidaciones automaticas; predeterminado `60000` |
 
-No publiques `GAS_API_KEY`, `ADMIN_KEY` ni `OVERLAY_GATEWAY_KEY` en el navegador, el repositorio ni las URLs. `OVERLAY_GATEWAY_KEY` debe tener el mismo valor en ambos servicios. GAS debe tener el mismo `GAS_API_KEY` en la propiedad de script `API_KEY`.
-Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la verificación de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
+No publiques `GAS_API_KEY`, `ADMIN_KEY`, `OVERLAY_GATEWAY_KEY` ni `EVOLUTION_API_KEY` en el navegador, el repositorio ni las URLs. Solo la API accede a GAS y Evolution; el overlay usa `API_URL` y se autentica ante la API con `OVERLAY_GATEWAY_KEY`, que debe coincidir en ambos servicios. GAS debe tener el mismo `GAS_API_KEY` que la API en la propiedad de script `API_KEY`.
+Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la disponibilidad de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
 
-Al iniciar, ambos servidores prueban la conexión con GAS. `Log` y `error` se crean vacías con encabezados solo si no existen. `RegistroError` se crea para guardar únicamente fallos de verificación y bloqueos anti-spam, con el WhatsApp enmascarado y una IP resumida; nunca se almacena el código enviado. `Config` se crea inicialmente así:
+Al iniciar, la API prueba la conexión con GAS y crea las hojas faltantes. El overlay no accede a GAS ni a Sheets: reenvía las solicitudes de validación y registro a la API mediante `OVERLAY_GATEWAY_KEY`. `Log` y `error` se crean vacías con encabezados solo si no existen. `RegistroError` se crea para guardar fallos de verificación/envío y bloqueos anti-spam, con el WhatsApp enmascarado y una IP resumida; nunca se almacena el código enviado. `Config` se crea inicialmente así:
 
 | clave | valor |
 |---|---|
@@ -109,33 +116,29 @@ Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `a
 
 1. Crea un servicio de tipo **App** conectado al repositorio y configura `overlay` como directorio raíz. EasyPanel encontrará `overlay/Dockerfile` automáticamente.
 2. Expón el puerto interno `8080` y activa HTTPS en el dominio público.
-3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `GAS_API_URL`, `GAS_API_KEY` y `OVERLAY_GATEWAY_KEY`. Los secretos deben coincidir con los de la API y GAS según corresponda; no agregues comillas.
-4. Agrega un volumen persistente con ruta de montaje `/app/.wwebjs_auth` para conservar la sesión de WhatsApp entre despliegues.
-5. Despliega el servicio. Si agregas plantillas, inclúyelas en el repositorio dentro de `overlay/overlays/` antes de redeplegar.
+3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `API_URL` y `OVERLAY_GATEWAY_KEY`. El gateway debe coincidir con el configurado en la API; no agregues comillas.
+4. Despliega el servicio. Si agregas plantillas, inclúyelas en el repositorio dentro de `overlay/overlays/` antes de redeplegar.
 
 La API es un servicio separado y también debe desplegarse:
 
 1. Crea otro servicio **App** desde el mismo repositorio, esta vez con `api` como directorio raíz. EasyPanel usará `api/Dockerfile`.
 2. Expón el puerto interno `8080` y asigna un dominio HTTPS para el panel.
-3. Configura `PORT=8080`, `GAS_API_URL`, `GAS_API_KEY`, `ADMIN_KEY` y `OVERLAY_GATEWAY_KEY`. Usa el mismo `GAS_API_KEY` que GAS y el mismo `OVERLAY_GATEWAY_KEY` que el overlay.
-4. Configura `OVERLAY_INTERNAL_URL` con la dirección privada del servicio overlay de EasyPanel, por ejemplo `http://<nombre-del-servicio-overlay>:8080`; verifica que ambos servicios compartan la red privada.
-5. Despliega la API. No requiere volumen persistente: sus usuarios conectados, sesiones LIVE y estadísticas viven en memoria y se reinician al redeplegar.
+3. Configura `PORT=8080`, `GAS_API_URL`, `GAS_API_KEY`, `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `ADMIN_KEY` y `OVERLAY_GATEWAY_KEY`. Usa el mismo `GAS_API_KEY` que GAS y el mismo `OVERLAY_GATEWAY_KEY` que el overlay.
+4. Despliega la API. No requiere volumen persistente: sus usuarios conectados, sesiones LIVE y estadísticas viven en memoria y se reinician al redeplegar.
 
 Sin la API, el overlay puede servir la interfaz, pero no podrá retransmitir eventos LIVE.
 
 ## Flujo operativo
 
-Desde el panel administrativo, el botón **WhatsApp** abre una página protegida para escanear el QR y consultar el estado, el número emisor y los últimos mensajes enviados. El historial vive solo en memoria, conserva hasta 100 envíos por proceso, enmascara los destinatarios y oculta los códigos OTP; no se guarda en Sheets.
-
 1. El cliente ingresa su usuario de TikTok, WhatsApp y ubicación.
-2. El backend envía un código aleatorio de seis dígitos por WhatsApp. El QR para vincular el número emisor aparece únicamente en la página protegida **WhatsApp** del panel administrativo; nunca se muestra en la consola.
-3. Solo si el código coincide, GAS guarda la cuenta y activa una prueba de 8 días. El mismo usuario no puede volver a reclamar otra prueba.
-4. Los códigos vencen en 5 minutos; se permite un envío por minuto, hasta 3 por WhatsApp y 10 por IP cada hora, con 5 intentos por código.
+2. El overlay reenvía el formulario a la API; la API valida los datos, aplica límites y solicita a Evolution el envío de un código aleatorio de seis dígitos.
+3. Si Evolution responde con HTTP exitoso, la API conserva el desafío y registra en GAS solo tras validar el OTP. Si el envío falla o no responde, la API registra directamente sin pedir OTP. El mismo usuario no puede volver a reclamar otra prueba.
+4. La API mantiene los desafíos en memoria: vencen en 5 minutos, permiten 5 intentos y se limita el envío a uno por minuto, hasta 3 por WhatsApp y 10 por IP cada hora.
 5. El navegador guarda el usuario en `localStorage` y valida la cuenta en cada inicio de la PWA.
 6. El cliente elige una plantilla desde el selector y la abre.
 7. La plantilla se conecta únicamente al servidor de overlays.
-8. El servidor de overlays valida el usuario con GAS y abre una conexión privada con la API.
-9. La API vuelve a validar el usuario con GAS, crea la conexión TikTok LIVE y envía los eventos al overlay y al panel administrativo.
+8. El servidor de overlays consulta la API, que actúa como puente a GAS, y abre una conexión privada con la API.
+9. La API valida el usuario con GAS, crea la conexión TikTok LIVE y une el socket del overlay a la sala privada del usuario; la API emite sus eventos y el overlay los retransmite a la plantilla.
 
 El botón de WhatsApp abre un chat con el programador en `+595 981 133313`. Si la cuenta venció, el selector informa el vencimiento e invita a solicitar una ampliación por WhatsApp.
 
@@ -147,11 +150,12 @@ El directorio `overlay\overlays\` queda sin plantillas iniciales. Al agregar un 
 
 ## Estado en memoria
 
-La API mantiene usuarios, sesiones TikTok, sockets y estadisticas en memoria. Reiniciar Node:
+La API mantiene usuarios, sesiones TikTok, sockets, estadísticas, desafíos OTP y límites de registro en memoria. Reiniciar Node:
 
 - Cierra las conexiones activas
 - Pierde la lista cargada de usuarios
 - Reinicia los contadores de la sesion
+- Invalida los desafíos OTP pendientes y reinicia sus límites en memoria
 - Hace que los overlays se vuelvan a conectar
 
 Las pestañas `Log` y `error` no reciben registros; solo se crean con encabezados si faltan. `RegistroError` contiene únicamente intentos fallidos y bloqueos, nunca códigos OTP ni números completos de WhatsApp.

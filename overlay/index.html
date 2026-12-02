@@ -119,7 +119,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <p class="hint" id="verificationHint" role="status" aria-live="polite">El código vence en 5 minutos.</p>
       <button class="link" id="resendCode" type="button">Reenviar código por WhatsApp</button>
     </div>
-    <p class="help">Al confirmar el código, se guardan tu usuario, WhatsApp y ubicación para activar la prueba y asignarte al servidor correcto.</p>
+    <p class="help">Si Evolution envía el código, deberás ingresarlo para activar la prueba. Si el envío falla o no responde, la cuenta se registra sin pedir el OTP.</p>
     <p class="help">¿Dudas? <a id="helpWa" target="_blank" rel="noopener">Escríbenos por WhatsApp</a></p>
     <div class="actions">
       <p class="hint" id="formMsg" role="status" aria-live="polite"></p>
@@ -409,7 +409,16 @@ async function solicitarCodigoRegistro() {
     await resolver($('username').value);
     return;
   }
-  if (!res.ok) throw new Error(out.message || 'No se pudo enviar el código.');
+  if (!res.ok) throw new Error(out.message || 'No se pudo completar el registro.');
+  if (res.status === 201) {
+    store.set('overlayUsername', out.usuario);
+    store.set('overlayCountry', cur);
+    await showAccount(out.usuario, out.vence);
+    return;
+  }
+  if (res.status !== 202 || !out.verificationId) {
+    throw new Error('Respuesta inesperada al solicitar el código.');
+  }
   registrationChallenge = out.verificationId;
   actualizarCamposRegistro(true);
   $('verificationCode').value = '';
@@ -427,7 +436,6 @@ $('registerForm').addEventListener('submit', async (ev) => {
   const first = vUser() ? 'username' : vPhone() ? 'phone' : '';
   if (first) { $(first).focus(); return; }
   if (!registrationChallenge && !geo && !(await askGeo())) { $('geoBtn').focus(); return; }
-  const usuario = $('username').value;
   $('formMsg').classList.remove('err');
   const btn = $('go');
   btn.disabled = true;
@@ -449,7 +457,7 @@ $('registerForm').addEventListener('submit', async (ev) => {
     const out = await res.json().catch(() => ({}));
     if (res.status === 409 && out.error === 'user_exists') {
       registrationChallenge = null;
-      await resolver(usuario);
+      await resolver($('username').value);
       return;
     }
     if (out.error === 'verification_expired' || out.error === 'attempts_exceeded') {
@@ -478,6 +486,10 @@ $('resendCode').addEventListener('click', async () => {
   try {
     await solicitarCodigoRegistro();
   } catch (error) {
+    registrationChallenge = null;
+    $('verificationField').hidden = true;
+    $('verificationCode').value = '';
+    actualizarCamposRegistro(false);
     $('formMsg').textContent = error.message;
     $('formMsg').classList.add('err');
   } finally {

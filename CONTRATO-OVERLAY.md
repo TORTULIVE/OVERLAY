@@ -2,8 +2,10 @@
 
 ## Servidor estatico
 
-`overlay\server.js` escucha en `OVERLAY_PORT`, predeterminado `8080`.
-El servidor requiere `OVERLAY_GATEWAY_KEY`, configurado con el mismo secreto que usa la API, para crear la conexión privada entre ambos servicios.
+`overlay\server.js` escucha en `OVERLAY_PORT`, predeterminado `8080`, y en `HOST`, predeterminado `0.0.0.0`.
+El servidor requiere `API_URL` con el origen de la API y `OVERLAY_GATEWAY_KEY`, configurado con el mismo secreto que usa la API, para validar usuarios, registrar pruebas, solicitar códigos y crear la conexión privada entre ambos servicios. No necesita credenciales de GAS ni Evolution.
+
+El envío de códigos de registro se realiza desde la API mediante Evolution API. El overlay no necesita configurar ni conoce sus credenciales.
 
 Las rutas principales son:
 
@@ -11,8 +13,8 @@ Las rutas principales son:
 |---|---|
 | `GET /` | Selector de plantillas |
 | `GET /__overlays.json` | Array de slugs disponibles |
-| `POST /register/request-code` | Envía un código de verificación de 6 dígitos por WhatsApp |
-| `POST /register/confirm` | Comprueba el código y registra al usuario |
+| `POST /register/request-code` | Reenvía los datos de registro a la API; devuelve el desafío OTP o el alta de respaldo |
+| `POST /register/confirm` | Reenvía a la API la confirmación del desafío OTP |
 | `POST /resolve` | Valida un usuario y devuelve su fecha de vencimiento |
 | `Socket.IO /` | Valida el usuario y retransmite sus eventos desde la API |
 | `GET /manifest.webmanifest` | Manifiesto PWA |
@@ -20,7 +22,7 @@ Las rutas principales son:
 | `GET /icons/*` | Iconos PWA |
 | `GET /<slug>/` | Plantilla correspondiente |
 | `GET /<slug>/...` | Recursos de `overlay\overlays\<slug>\` |
-| `GET /_plantilla/<slug>/` | Vista compartida Carrera con el tema indicado |
+| `GET /_plantilla/<slug>/` | Ruta compartida heredada; devuelve `carrera-pais-1` si existe como plantilla disponible |
 
 Los slugs se obtienen de los archivos `.html` de `overlay\overlays\`. Se normalizan a minusculas y solo admiten letras, numeros y guiones.
 
@@ -37,7 +39,7 @@ El selector:
 - Lee `user`
 - Normaliza espacios exteriores, `@` inicial y mayusculas
 - Envía `{ "usuario": "prueba_live" }` a `POST /resolve`
-- Muestra plantillas solo si GAS valida el usuario
+- Muestra plantillas solo si la API valida el usuario contra GAS
 - Conserva el usuario al abrir una plantilla
 
 No asigna ni persiste una plantilla predeterminada por usuario.
@@ -65,7 +67,11 @@ Content-Type: application/json
 }
 ```
 
-El backend genera un código aleatorio de seis dígitos y lo envía por WhatsApp usando `whatsapp-web.js`. El código se vence en 5 minutos, se limita a 5 intentos y no se guarda en disco ni en Sheets. Solo después de que el cliente envía el código correcto a `POST /register/confirm`, GAS agrega una única fila a `Usuario`, con estado `TRUE`, WhatsApp, país, geolocalización, fecha de registro y vencimiento. El código de confirmación se asocia en el servidor al usuario y número originales y no se puede cambiar desde el navegador.
+El servidor de overlays reenvía los datos del formulario a la API. La API valida el usuario, WhatsApp y ubicación; genera y guarda el desafío OTP; y solicita el envío a Evolution API. Si Evolution responde con HTTP exitoso, la API devuelve un identificador de desafío y la interfaz solicita el OTP; el código vence en 5 minutos y permite 5 intentos. Solo después de que el cliente envía el código correcto a `POST /register/confirm`, la API registra una única fila en GAS.
+
+Si Evolution devuelve un error, no responde o no está configurado, la interfaz no solicita el OTP y la API registra la cuenta directamente. En ese flujo, no se valida la titularidad del número.
+
+La API permite reenviar después de 60 segundos, con un máximo de 3 envíos por número y 10 por IP cada hora. Los intentos fallidos y límites se anotan en `RegistroError`, como máximo una vez cada 5 minutos por tipo e IP y con tope de 500 entradas por hora. La hoja guarda el número parcialmente oculto y un hash temporal de la IP; nunca registra el código ni los envíos exitosos. `Log` y `error` no se rellenan.
 
 La confirmación incluye el identificador de desafío devuelto al pedir el código:
 
@@ -80,10 +86,6 @@ Content-Type: application/json
   "codigo": "123456"
 }
 ```
-
-Se permite reenviar después de 60 segundos, con un máximo de 3 envíos por número y 10 por IP cada hora. Los intentos fallidos y límites se anotan en `RegistroError`, como máximo una vez cada 5 minutos por tipo e IP y con tope de 500 entradas por hora. La hoja guarda el número parcialmente oculto y un hash temporal de la IP; nunca registra el código ni los envíos exitosos. `Log` y `error` no se rellenan.
-
-El QR de emparejamiento de WhatsApp se muestra únicamente en la página protegida **WhatsApp** del panel administrativo; nunca se muestra en la consola. La primera vez, escanéalo desde la cuenta emisora; la sesión se conserva en `overlay\.wwebjs_auth\`, que no debe publicarse ni borrarse mientras se quiera mantener el emparejamiento. El servidor necesita permanecer activo con Chromium disponible.
 
 Un usuario existente recibe `409`; el plazo no se reinicia ni se amplía. Si GAS devuelve `server_error`, el overlay indica que hay que revisar el nombre de la hoja y actualizar el despliegue de Apps Script.
 
@@ -115,8 +117,8 @@ Respuesta exitosa:
 }
 ```
 
-El servidor de overlays realiza el POST autenticado a GAS. La clave `GAS_API_KEY` y la URL de la API nunca salen al navegador.
-Al iniciar, también llama a la acción GAS `inicializar` para verificar Sheets y asegurar las pestañas con encabezados.
+El servidor de overlays reenvía la validación a la API mediante `POST /overlay/resolve`, autenticándose con `OVERLAY_GATEWAY_KEY`. La API realiza el POST autenticado a GAS. El overlay no configura `GAS_API_URL` ni `GAS_API_KEY` y no accede directamente a Sheets.
+La API inicializa las hojas al arrancar; el servidor de overlays no envía acciones directamente a GAS.
 
 Codigos de error:
 
@@ -125,7 +127,7 @@ Codigos de error:
 | `400` | Usuario invalido |
 | `403` | Usuario inexistente, vencido o sin pago vigente |
 | `502` | GAS sin respuesta valida o configuracion incompleta |
-| `503` | Falta `GAS_API_URL` o `GAS_API_KEY` |
+| `503` | Falta la configuración de API en el servidor de overlays |
 
 Los errores de registro y validación se muestran en la consola del servidor; no se escriben en las pestañas `Log` ni `error`. Esas pestañas solo se crean con encabezados si todavía no existen.
 
@@ -150,7 +152,7 @@ const connection = window.OverlayClient.connect({
 });
 ```
 
-El servidor de overlays valida el usuario con GAS y, si está activo, conecta a la API desde el servidor usando `OVERLAY_GATEWAY_KEY`. La plantilla recibe los eventos retransmitidos por el overlay; la clave y la URL de la API nunca llegan al navegador. `connection.disconnect()` cierra la conexión.
+El servidor de overlays valida el usuario mediante la API y, si está activo, conecta a la API desde el servidor usando `OVERLAY_GATEWAY_KEY`. La API crea y administra la sala Socket.IO del usuario normalizado; el overlay no crea salas, solo recibe los eventos de esa sala y los retransmite a la plantilla. La clave y la URL de la API nunca llegan al navegador. `connection.disconnect()` cierra la conexión.
 
 El overlay muestra los eventos en una lista limitada a los ultimos 100 elementos y mantiene un detalle JSON de cada evento.
 
@@ -183,7 +185,7 @@ Tipos emitidos por la API:
 | `join` | Usuario |
 | `viewers` | `viewerCount` |
 
-La conexión privada entre API y overlay recibe eventos únicamente del usuario autenticado. El overlay valida de nuevo el usuario y entrega al navegador solo los eventos de esa cuenta.
+La conexión privada entre API y overlay se une en la API a la sala del usuario autenticado y recibe únicamente sus eventos. El overlay valida de nuevo el usuario y entrega al navegador solo los eventos de esa cuenta.
 
 ## PWA
 

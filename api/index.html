@@ -1,306 +1,743 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel TikTok Live</title>
-<script src="/socket.io/socket.io.js"></script>
-<style>
-  :root { --bg:#f5f6f8; --card:#fff; --text:#1a1d21; --muted:#6b7280; --line:#e5e7eb; --ok:#16a34a; --bad:#dc2626; --warn:#d97706; --accent:#2563eb; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0a6; --line:#2a2e36; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; --accent:#60a5fa; }
-  }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); flex-wrap:wrap; }
-  h1 { font-size:18px; margin:0; }
-  main { padding:20px; max-width:1200px; margin:0 auto; display:grid; gap:20px; }
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .card .n { font-size:26px; font-weight:600; }
-  .card .l { color:var(--muted); font-size:13px; }
-  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  .panel h2 { font-size:15px; margin:0; padding:12px 14px; border-bottom:1px solid var(--line); }
-  .scroll { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { padding:9px 14px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { color:var(--muted); font-weight:500; font-size:12px; text-transform:uppercase; }
-  tr:last-child td { border-bottom:none; }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
-  .on { background:var(--ok); } .off { background:var(--muted); } .exp { background:var(--bad); }
-  button, input, select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
-  button { cursor:pointer; } button:hover { border-color:var(--accent); }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  #log { height:300px; overflow-y:auto; font:13px ui-monospace,Menlo,Consolas,monospace; padding:10px 14px; }
-  #log div { padding:2px 0; border-bottom:1px dashed var(--line); }
-  .t-gift { color:var(--warn); } .t-comment { color:var(--text); } .t-status { color:var(--accent); }
-  .t-follow, .t-share, .t-join, .t-like, .t-viewers { color:var(--muted); }
-  #login { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; }
-  #login form { background:var(--card); border:1px solid var(--line); padding:24px; border-radius:12px; display:grid; gap:12px; width:min(340px,90vw); }
-  .hidden { display:none !important; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Centro de control | TikTok LIVE</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f4f6fb;
+      --surface: #fff;
+      --surface-soft: #f8f9fc;
+      --ink: #172033;
+      --muted: #6b7486;
+      --line: #e5e9f1;
+      --brand: #6558d3;
+      --brand-dark: #5144bd;
+      --brand-soft: #efedff;
+      --green: #17865b;
+      --green-soft: #e8f7f0;
+      --amber: #a36108;
+      --amber-soft: #fff4df;
+      --red: #bd3d4d;
+      --red-soft: #fff0f1;
+      --shadow: 0 18px 48px rgb(25 35 65 / 8%);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: var(--page); color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .58; }
+    a { color: inherit; }
+    :focus-visible { outline: 3px solid rgb(101 88 211 / 35%); outline-offset: 2px; }
+    .hidden { display: none !important; }
+
+    .auth-screen {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at 18% 18%, rgb(101 88 211 / 12%), transparent 34%),
+        radial-gradient(ellipse at 82% 84%, rgb(41 173 132 / 10%), transparent 30%),
+        var(--page);
+    }
+    .auth-card {
+      width: min(100%, 430px);
+      padding: 38px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .brand-mark {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 15px;
+      background: var(--brand);
+      color: #fff;
+    }
+    .auth-card h1 { margin: 24px 0 8px; font-size: 26px; letter-spacing: -.04em; }
+    .auth-card p { margin: 0 0 26px; color: var(--muted); line-height: 1.55; }
+    .field { display: grid; gap: 8px; }
+    .field label { color: #424b5d; font-size: 13px; font-weight: 650; }
+    .control {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .control::placeholder { color: #9aa2b1; }
+    .control:focus { border-color: var(--brand); outline: 3px solid rgb(101 88 211 / 12%); }
+    .password-wrap { display: flex; gap: 8px; }
+    .password-wrap .control { flex: 1; }
+    .auth-error { min-height: 20px; margin: 10px 0 14px; color: var(--red); font-size: 13px; }
+
+    .button {
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 650;
+      transition: background .15s, border-color .15s, transform .15s;
+    }
+    .button:hover:not(:disabled) { border-color: #c8c3f4; background: var(--brand-soft); }
+    .button:active:not(:disabled) { transform: translateY(1px); }
+    .button-primary { border-color: var(--brand); background: var(--brand); color: #fff; }
+    .button-primary:hover:not(:disabled) { border-color: var(--brand-dark); background: var(--brand-dark); }
+    .button-quiet { border-color: transparent; background: transparent; color: var(--muted); }
+    .button-quiet:hover:not(:disabled) { border-color: var(--line); background: var(--surface-soft); }
+    .button-small { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+    .button-full { width: 100%; }
+
+    .topbar {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 12px max(24px, calc((100vw - 1440px) / 2));
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .topbar-brand { display: flex; align-items: center; gap: 12px; }
+    .topbar-brand .brand-mark { width: 40px; height: 40px; border-radius: 12px; }
+    .brand-title { font-size: 15px; font-weight: 750; letter-spacing: -.02em; }
+    .brand-caption { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+    .connection {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #a8afbd; }
+    .connection.is-connected { border-color: #ccebdc; background: var(--green-soft); color: var(--green); }
+    .connection.is-connected .connection-dot { background: var(--green); box-shadow: 0 0 0 3px rgb(23 134 91 / 12%); }
+    .connection.is-error { border-color: #f4d0d4; background: var(--red-soft); color: var(--red); }
+    .connection.is-error .connection-dot { background: var(--red); }
+
+    main { width: min(100% - 48px, 1440px); margin: 0 auto; padding: 34px 0 56px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 8px; color: var(--brand); font-size: 11px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    .page-heading h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); letter-spacing: -.045em; }
+    .page-heading p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .updated-label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    .metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .metric {
+      min-height: 122px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 19px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface);
+      box-shadow: 0 5px 16px rgb(25 35 65 / 3%);
+    }
+    .metric-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .metric-value { margin-top: 11px; font-size: 27px; font-weight: 760; letter-spacing: -.04em; }
+    .metric-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--brand-soft); color: var(--brand); }
+    .metric:nth-child(2) .metric-icon { background: var(--green-soft); color: var(--green); }
+    .metric:nth-child(3) .metric-icon { background: var(--amber-soft); color: var(--amber); }
+    .metric:nth-child(4) .metric-icon { background: #eaf3ff; color: #3174bf; }
+    .metric:nth-child(5) .metric-icon { background: #fff0e8; color: #c45c31; }
+
+    .panel {
+      margin-top: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface);
+      box-shadow: 0 5px 16px rgb(25 35 65 / 3%);
+    }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+    .panel-title { margin: 0; font-size: 15px; font-weight: 730; letter-spacing: -.015em; }
+    .panel-subtitle { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+    .panel-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .create-form { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(170px, .7fr) auto; align-items: end; gap: 14px; padding: 20px; }
+    .create-form .button { min-height: 44px; }
+    .create-message { grid-column: 1 / -1; min-height: 18px; margin: -4px 0 0; color: var(--muted); font-size: 12px; }
+    .create-message a { color: var(--brand); font-weight: 650; }
+
+    .table-tools { display: flex; align-items: center; gap: 9px; }
+    .table-tools .control { min-height: 38px; width: auto; }
+    .search-control { min-width: 210px; }
+    .scroll-x { overflow-x: auto; }
+    table { width: 100%; min-width: 920px; border-collapse: collapse; text-align: left; }
+    th { padding: 11px 15px; background: var(--surface-soft); color: #788194; font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    td { padding: 13px 15px; border-top: 1px solid var(--line); font-size: 13px; vertical-align: middle; }
+    tbody tr:hover { background: #fbfbfe; }
+    .user-name { font-weight: 700; }
+    .user-handle { color: var(--muted); font-size: 11px; }
+    .status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 999px; font-size: 11px; font-weight: 680; white-space: nowrap; }
+    .status-pill::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ""; }
+    .status-live { background: var(--green-soft); color: var(--green); }
+    .status-ready { background: var(--amber-soft); color: var(--amber); }
+    .status-expired { background: var(--red-soft); color: var(--red); }
+    .status-idle { background: #f0f2f6; color: #697286; }
+    .stat-cell { color: #525c6f; font-variant-numeric: tabular-nums; }
+    .overlay-actions { display: flex; align-items: center; gap: 6px; }
+    .overlay-select { max-width: 145px; min-height: 34px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 12px; }
+    .table-empty { padding: 46px 20px; color: var(--muted); text-align: center; }
+    .table-empty strong { display: block; margin-bottom: 5px; color: var(--ink); font-size: 14px; }
+    .table-empty span { font-size: 12px; }
+
+    .event-filter { width: 180px !important; }
+    .event-list { max-height: 360px; overflow-y: auto; padding: 4px 20px; }
+    .event-item { display: grid; grid-template-columns: 76px 86px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .event-item:last-child { border-bottom: 0; }
+    .event-time { color: #8a93a3; font-variant-numeric: tabular-nums; }
+    .event-user { color: var(--brand); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+    .event-text { color: #495365; overflow-wrap: anywhere; }
+    .event-type { display: inline-block; margin-right: 5px; color: #7f8797; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .event-empty { padding: 34px 12px; color: var(--muted); text-align: center; font-size: 12px; }
+    .toast { position: fixed; right: 24px; bottom: 24px; z-index: 5; max-width: min(420px, calc(100vw - 48px)); padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-size: 13px; }
+    .toast-success { border-color: #ccebdc; }
+    .toast-error { border-color: #f4d0d4; color: var(--red); }
+
+    @media (max-width: 1050px) {
+      .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 700px) {
+      .topbar { padding: 11px 16px; }
+      .topbar-actions { gap: 6px; }
+      .topbar-actions .button-label { display: none; }
+      main { width: min(100% - 28px, 1440px); padding-top: 24px; }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .metric { min-height: 105px; padding: 14px; }
+      .metric-value { font-size: 23px; }
+      .panel-header { align-items: flex-start; flex-direction: column; padding: 16px; }
+      .panel-actions, .table-tools { width: 100%; }
+      .table-tools { flex-wrap: wrap; }
+      .search-control { min-width: 0; flex: 1; }
+      .create-form { grid-template-columns: 1fr; padding: 16px; }
+      .create-message { grid-column: auto; }
+      .event-item { grid-template-columns: 58px 72px minmax(0, 1fr); gap: 8px; }
+      .event-list { padding: 4px 14px; }
+      .auth-card { padding: 28px 22px; }
+    }
+    @media (max-width: 400px) {
+      .connection { padding: 7px 8px; font-size: 11px; }
+      .topbar-brand { gap: 8px; }
+      .topbar-brand .brand-mark { width: 34px; height: 34px; }
+      .brand-caption { display: none; }
+      .metric-icon { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
 </head>
 <body>
-
-<div id="login">
-  <form id="loginForm">
-    <h1>Panel TikTok Live</h1>
-    <input id="keyInput" type="password" placeholder="Clave de administrador" autocomplete="current-password" required>
-    <button class="primary" type="submit">Entrar</button>
-    <small id="loginErr" style="color:var(--bad)"></small>
-  </form>
-</div>
-
-<header class="hidden" id="top">
-  <h1>Panel TikTok Live</h1>
-  <div class="row">
-    <span id="conn" style="color:var(--muted);font-size:13px">conectando…</span>
-    <button id="whatsappBtn">WhatsApp</button>
-    <button id="listBtn">Listar usuarios</button>
-    <button id="syncBtn" class="primary">Sincronizar sheet</button>
-    <span id="listMsg" role="status" style="color:var(--muted);font-size:13px"></span>
-    <button id="logout">Salir</button>
-  </div>
-</header>
-
-<main class="hidden" id="app">
-  <div class="cards">
-    <div class="card"><div class="n" id="cTotal">0</div><div class="l">Usuarios en el sheet</div></div>
-    <div class="card"><div class="n" id="cActivos">0</div><div class="l">Con pago vigente</div></div>
-    <div class="card"><div class="n" id="cLive">0</div><div class="l">En vivo ahora</div></div>
-    <div class="card"><div class="n" id="cClientes">0</div><div class="l">Clientes conectados</div></div>
-    <div class="card"><div class="n" id="cDiam">0</div><div class="l">Diamantes (sesión)</div></div>
-  </div>
-
-  <div class="panel">
-    <h2>Crear usuario</h2>
-    <form id="createUserForm" class="row" style="padding:14px">
-      <input id="newUsername" placeholder="@usuario" autocomplete="off" required>
-      <label for="newPaymentDate">Fecha de pago</label>
-      <input id="newPaymentDate" type="date" required>
-      <button id="createUserBtn" class="primary" type="submit">Crear usuario</button>
-      <small id="createUserMsg" role="status"></small>
+  <section class="auth-screen" id="loginView" aria-labelledby="loginTitle">
+    <form class="auth-card" id="loginForm">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none"><path d="M5 18V6h3l4 6 4-6h3v12h-3v-7l-4 5-4-5v7H5Z" fill="currentColor"/></svg>
+      </div>
+      <p class="eyebrow" style="margin-top:24px">TikTok LIVE</p>
+      <h1 id="loginTitle">Centro de control</h1>
+      <p>Administra cuentas, revisa conexiones en vivo y abre los overlays de cada usuario.</p>
+      <div class="field">
+        <label for="keyInput">Clave de administración</label>
+        <div class="password-wrap">
+          <input class="control" id="keyInput" type="password" autocomplete="current-password" required>
+          <button class="button" id="toggleKey" type="button" aria-label="Mostrar clave" aria-pressed="false">Mostrar</button>
+        </div>
+      </div>
+      <div class="auth-error" id="loginError" role="alert"></div>
+      <button class="button button-primary button-full" id="loginButton" type="submit">Entrar al panel</button>
     </form>
+  </section>
+
+  <div id="dashboard" class="hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 18V6h3l4 6 4-6h3v12h-3v-7l-4 5-4-5v7H5Z" fill="currentColor"/></svg>
+        </div>
+        <div><div class="brand-title">LIVE Control</div><div class="brand-caption">Administración de overlays</div></div>
+      </div>
+      <div class="topbar-actions">
+        <span class="connection" id="connectionState" role="status"><span class="connection-dot"></span><span id="connectionText">Conectando</span></span>
+        <button class="button" id="refreshButton" type="button" title="Actualizar usuarios">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m-4.1-2A7 7 0 0 1 17 6l3 2m-16 8 3 2a7 7 0 0 0 12.1-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="button-label">Actualizar</span>
+        </button>
+        <button class="button button-primary" id="syncButton" type="button" title="Revalidar usuarios cargados">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="button-label">Revalidar</span>
+        </button>
+        <button class="button button-quiet" id="logoutButton" type="button" aria-label="Cerrar sesión">Salir</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="page-heading" aria-labelledby="pageTitle">
+        <div>
+          <p class="eyebrow">Resumen</p>
+          <h1 id="pageTitle">Actividad de LIVE</h1>
+          <p>Estado de cuentas y transmisiones conectadas.</p>
+        </div>
+        <span class="updated-label" id="updatedAt">Aún no actualizado</span>
+      </section>
+
+      <section class="metrics" aria-label="Resumen de cuentas">
+        <article class="metric"><div><div class="metric-label">Usuarios cargados</div><div class="metric-value" id="metricTotal">0</div></div><span class="metric-icon" aria-hidden="true">◉</span></article>
+        <article class="metric"><div><div class="metric-label">Acceso vigente</div><div class="metric-value" id="metricActive">0</div></div><span class="metric-icon" aria-hidden="true">✓</span></article>
+        <article class="metric"><div><div class="metric-label">En vivo</div><div class="metric-value" id="metricLive">0</div></div><span class="metric-icon" aria-hidden="true">●</span></article>
+        <article class="metric"><div><div class="metric-label">Overlays conectados</div><div class="metric-value" id="metricSockets">0</div></div><span class="metric-icon" aria-hidden="true">⌁</span></article>
+        <article class="metric"><div><div class="metric-label">Diamantes de sesión</div><div class="metric-value" id="metricDiamonds">0</div></div><span class="metric-icon" aria-hidden="true">◆</span></article>
+      </section>
+
+      <section class="panel" aria-labelledby="createTitle">
+        <div class="panel-header">
+          <div><h2 class="panel-title" id="createTitle">Añadir usuario</h2><p class="panel-subtitle">Crea el acceso y genera su enlace de overlay.</p></div>
+        </div>
+        <form class="create-form" id="createForm">
+          <div class="field">
+            <label for="newUsername">Usuario de TikTok</label>
+            <input class="control" id="newUsername" name="usuario" placeholder="@nombre_usuario" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="newPaymentDate">Fecha de pago</label>
+            <input class="control" id="newPaymentDate" name="fecha_pago" type="date" required>
+          </div>
+          <button class="button button-primary" id="createButton" type="submit">Crear acceso</button>
+          <p class="create-message" id="createMessage" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="usersTitle">
+        <div class="panel-header">
+          <div><h2 class="panel-title" id="usersTitle">Usuarios</h2><p class="panel-subtitle" id="usersSummary">Cuentas y actividad en tiempo real.</p></div>
+          <div class="table-tools">
+            <input class="control search-control" id="userSearch" type="search" placeholder="Buscar usuario" aria-label="Buscar usuario">
+            <select class="control" id="statusFilter" aria-label="Filtrar por estado">
+              <option value="all">Todos</option><option value="live">En vivo</option><option value="active">Vigentes</option><option value="expired">Vencidos</option>
+            </select>
+          </div>
+        </div>
+        <div class="scroll-x">
+          <table>
+            <thead><tr><th>Usuario</th><th>Acceso</th><th>Conexión</th><th>Vencimiento</th><th>Overlays</th><th>Comentarios</th><th>Regalos</th><th>Diamantes</th><th>Acciones</th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+        <div class="table-empty hidden" id="emptyUsers"><strong id="emptyTitle">No hay usuarios cargados</strong><span id="emptyText">Actualiza la lista para consultar las cuentas.</span></div>
+      </section>
+
+      <section class="panel" aria-labelledby="eventsTitle">
+        <div class="panel-header">
+          <div><h2 class="panel-title" id="eventsTitle">Eventos en vivo</h2><p class="panel-subtitle">Actividad recibida desde las transmisiones.</p></div>
+          <div class="panel-actions">
+            <input class="control event-filter" id="eventSearch" type="search" placeholder="Filtrar por usuario" aria-label="Filtrar eventos por usuario">
+            <button class="button button-small" id="clearEvents" type="button">Limpiar eventos</button>
+          </div>
+        </div>
+        <div class="event-list" id="eventList" role="log" aria-live="polite" aria-relevant="additions text">
+          <div class="event-empty" id="emptyEvents">Los eventos aparecerán cuando haya actividad en vivo.</div>
+        </div>
+      </section>
+    </main>
   </div>
 
-  <div class="panel">
-    <h2>Usuarios</h2>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>Usuario</th><th>Enlace / plantilla</th><th>Estado</th><th>Vence</th><th>Clientes</th><th>Comentarios</th><th>Regalos</th><th>Diamantes</th><th></th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-  </div>
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <div class="panel">
-    <h2>Eventos en vivo
-      <span class="row" style="display:inline-flex;float:right;margin-top:-4px">
-        <input id="filter" placeholder="filtrar usuario" style="padding:4px 8px">
-        <button id="clearLog">Limpiar</button>
-      </span>
-    </h2>
-    <div id="log"></div>
-  </div>
-</main>
+  <script>
+    let adminKey = sessionStorage.getItem('adminKey') || '';
+    let socket = null;
+    let refreshTimer = null;
+    let toastTimer = null;
+    let overlays = [];
+    let users = [];
+    const $ = (id) => document.getElementById(id);
+    const numberFormat = new Intl.NumberFormat('es');
 
-<script>
-let KEY = sessionStorage.getItem('adminKey') || '';
-let socket = null;
-let overlays = [];
-const $ = (id) => document.getElementById(id);
-const today = new Date();
-today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-$('newPaymentDate').value = today.toISOString().slice(0, 10);
-
-async function api(path, method = 'GET', body) {
-  const headers = { 'x-admin-key': KEY };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const r = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (r.status === 401) throw new Error('unauthorized');
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
-  return data;
-}
-
-function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
-
-function nombrePlantilla(slug) {
-  const nombres = {
-    'carrera-pais-1': 'Carrera Pais',
-    iglesia: 'Iglesia',
-    casamiento: 'Casamiento',
-    asmr: 'ASMR',
-  };
-  return nombres[slug] || slug;
-}
-
-async function cargar() {
-  const data = await api('/status');
-  $('cTotal').textContent = data.length;
-  $('cActivos').textContent = data.filter((u) => u.activo).length;
-  $('cLive').textContent = data.filter((u) => u.conectado).length;
-  $('cClientes').textContent = data.reduce((a, u) => a + u.clientesSocket, 0);
-  $('cDiam').textContent = data.reduce((a, u) => a + u.stats.diamantes, 0).toLocaleString();
-
-  $('rows').innerHTML = data.map((u) => {
-    const estado = !u.activo ? '<span class="dot exp"></span>Vencido'
-      : u.conectado ? '<span class="dot on"></span>En vivo'
-      : '<span class="dot off"></span>Esperando live';
-    const vence = u.vence ? new Date(u.vence).toLocaleDateString('es') : '—';
-    const overlayOptions = overlays.map((overlay) =>
-      `<option value="${esc(overlay)}">${esc(nombrePlantilla(overlay))}</option>`
-    ).join('');
-    return `<tr data-user="${esc(u.user)}">
-      <td><b>@${esc(u.user)}</b></td>
-      <td>
-        ${u.url ? `<a data-user-url href="${esc(u.url)}" target="_blank" rel="noopener">Enlace universal</a>` : '—'}
-        <select data-overlay-select aria-label="Plantilla para @${esc(u.user)}" ${overlays.length ? '' : 'disabled'}>${overlayOptions}</select>
-        <button data-open-overlay ${overlays.length ? '' : 'disabled'}>Abrir plantilla</button>
-      </td>
-      <td>${estado}</td><td>${vence}</td>
-      <td>${u.clientesSocket}</td><td>${u.stats.comentarios}</td><td>${u.stats.regalos}</td><td>${u.stats.diamantes}</td>
-      <td>${u.activo && u.clientesSocket > 0 ? `<button data-restart="${esc(u.user)}">Reiniciar</button>` : ''}</td></tr>`;
-  }).join('') || '<tr><td colspan="9" style="color:var(--muted)">Sin usuarios</td></tr>';
-}
-
-async function cargarPlantillas() {
-  overlays = await api('/overlays');
-}
-
-function describir(ev) {
-  const d = ev.data || {};
-  switch (ev.type) {
-    case 'comment': return `${d.nickname}: ${d.comment}`;
-    case 'gift': return `${d.nickname} envió ${d.cantidad}× ${d.giftName} (${d.diamantes} 💎)`;
-    case 'like': return `${d.nickname} dio ${d.likes} likes`;
-    case 'follow': return `${d.nickname} siguió`;
-    case 'share': return `${d.nickname} compartió`;
-    case 'join': return `${d.nickname} entró`;
-    case 'viewers': return `${d.viewerCount} espectadores`;
-    case 'status': return d.live ? `EN VIVO (room ${d.roomId || ''})` : `offline${d.motivo ? ' – ' + d.motivo : ''}`;
-    default: return JSON.stringify(d);
-  }
-}
-
-function addLog(ev) {
-  const f = $('filter').value.trim().replace(/^@/, '').toLowerCase();
-  if (f && !ev.user.includes(f)) return;
-  if (ev.type === 'viewers' || ev.type === 'like') return; // ruido
-  const el = document.createElement('div');
-  el.className = 't-' + ev.type;
-  el.textContent = `${new Date(ev.ts).toLocaleTimeString()}  @${ev.user}  [${ev.type}]  ${describir(ev)}`;
-  const log = $('log');
-  log.appendChild(el);
-  while (log.children.length > 300) log.removeChild(log.firstChild);
-  log.scrollTop = log.scrollHeight;
-}
-
-async function iniciar() {
-  await cargarPlantillas();
-  await cargar();
-  $('login').classList.add('hidden');
-  $('top').classList.remove('hidden');
-  $('app').classList.remove('hidden');
-  setInterval(async () => {
-    try {
-      await cargarPlantillas();
-      await cargar();
-    } catch (error) {
-      $('listMsg').textContent = `Error actualizando datos: ${error.message}`;
+    function setDefaultDate() {
+      const now = new Date();
+      $('newPaymentDate').value = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+      ].join('-');
     }
-  }, 5000);
 
-  socket = io('/admin', { auth: { key: KEY } });
-  socket.on('connect', () => { $('conn').textContent = '● tiempo real'; $('conn').style.color = 'var(--ok)'; });
-  socket.on('disconnect', () => { $('conn').textContent = '○ desconectado'; $('conn').style.color = 'var(--bad)'; });
-  socket.on('tiktok', addLog);
-}
+    function mostrarLogin(error = '') {
+      $('dashboard').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+      $('loginError').textContent = error;
+      $('keyInput').focus();
+    }
 
-$('loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  KEY = $('keyInput').value;
-  try {
-    await api('/status');
-    sessionStorage.setItem('adminKey', KEY);
-    await iniciar();
-  } catch (error) {
-    $('loginErr').textContent = error.message === 'unauthorized'
-      ? 'Clave incorrecta'
-      : `No se pudo cargar el panel: ${error.message}`;
-  }
-});
+    function cerrarSesion() {
+      adminKey = '';
+      sessionStorage.removeItem('adminKey');
+      if (socket) socket.disconnect();
+      socket = null;
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = null;
+      mostrarLogin();
+    }
 
-$('syncBtn').onclick = async () => { $('syncBtn').textContent = 'Sincronizando…'; await api('/sync', 'POST'); await cargar(); $('syncBtn').textContent = 'Sincronizar sheet'; };
-$('listBtn').onclick = async () => {
-  const button = $('listBtn');
-  const message = $('listMsg');
-  button.disabled = true;
-  message.textContent = 'Consultando Sheet…';
-  try {
-    const users = await api('/users');
-    await cargar();
-    message.textContent = `${users.length} usuario(s) cargados`;
-  } catch (error) {
-    message.textContent = `Error: ${error.message}`;
-  } finally {
-    button.disabled = false;
-  }
-};
-$('createUserForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const button = $('createUserBtn');
-  const message = $('createUserMsg');
-  button.disabled = true;
-  message.textContent = 'Creando usuario…';
+    async function api(path, method = 'GET', body) {
+      const headers = { 'x-admin-key': adminKey };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      const response = await fetch(path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        if (!$('dashboard').classList.contains('hidden')) cerrarSesion();
+        throw new Error('unauthorized');
+      }
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      return data;
+    }
 
-  try {
-    const result = await api('/users', 'POST', {
-      usuario: $('newUsername').value,
-      fecha_pago: $('newPaymentDate').value,
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      })[char]);
+    }
+
+    function avisar(message, kind = 'success') {
+      const toast = $('toast');
+      toast.textContent = message;
+      toast.className = `toast toast-${kind}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 4200);
+    }
+
+    function formatoFecha(value) {
+      if (!value) return '—';
+      const datePart = String(value).slice(0, 10);
+      const date = new Date(`${datePart}T12:00:00`);
+      return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('es', {
+        day: '2-digit', month: 'short', year: 'numeric',
+      }).format(date);
+    }
+
+    function plantillaLabel(slug) {
+      return String(slug || '').replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+    }
+
+    function estadoUsuario(user) {
+      if (!user.activo) return { label: 'Vencido', className: 'status-expired' };
+      if (user.conectado) return { label: 'En vivo', className: 'status-live' };
+      if (user.clientesSocket > 0) return { label: 'Overlay conectado', className: 'status-ready' };
+      return { label: 'Sin conexión', className: 'status-idle' };
+    }
+
+    function visibleUsuario(user) {
+      const query = $('userSearch').value.trim().replace(/^@/, '').toLowerCase();
+      const filter = $('statusFilter').value;
+      if (query && !user.user.toLowerCase().includes(query)) return false;
+      if (filter === 'live' && !user.conectado) return false;
+      if (filter === 'active' && !user.activo) return false;
+      if (filter === 'expired' && user.activo) return false;
+      return true;
+    }
+
+    function renderUsers(data) {
+      users = Array.isArray(data) ? data : [];
+      $('metricTotal').textContent = numberFormat.format(users.length);
+      $('metricActive').textContent = numberFormat.format(users.filter((user) => user.activo).length);
+      $('metricLive').textContent = numberFormat.format(users.filter((user) => user.conectado).length);
+      $('metricSockets').textContent = numberFormat.format(users.reduce((sum, user) => sum + (user.clientesSocket || 0), 0));
+      $('metricDiamonds').textContent = numberFormat.format(users.reduce((sum, user) => sum + (user.stats?.diamantes || 0), 0));
+      $('usersSummary').textContent = `${numberFormat.format(users.length)} cuentas · actividad actualizada automáticamente`;
+      $('updatedAt').textContent = `Actualizado ${new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date())}`;
+
+      const filtered = users.filter(visibleUsuario);
+      $('userRows').innerHTML = filtered.map((user) => {
+        const status = estadoUsuario(user);
+        const stats = user.stats || {};
+        const templateOptions = overlays.length
+          ? overlays.map((slug) => `<option value="${encodeURIComponent(slug)}">${esc(plantillaLabel(slug))}</option>`).join('')
+          : '<option value="">Sin plantillas</option>';
+        const universalLink = user.url
+          ? `<a class="user-name" href="${esc(user.url)}" target="_blank" rel="noopener noreferrer">@${esc(user.user)}</a>`
+          : `<span class="user-name">@${esc(user.user)}</span>`;
+        return `<tr data-user="${esc(user.user)}">
+          <td>${universalLink}<div class="user-handle">TikTok LIVE</div></td>
+          <td>${user.activo ? '<span class="status-pill status-live">Vigente</span>' : '<span class="status-pill status-expired">Vencido</span>'}</td>
+          <td><span class="status-pill ${status.className}">${status.label}</span></td>
+          <td>${formatoFecha(user.vence)}</td>
+          <td><div class="overlay-actions"><select class="overlay-select" data-template aria-label="Elegir plantilla para ${esc(user.user)}" ${overlays.length && user.url ? '' : 'disabled'}>${templateOptions}</select><button class="button button-small" type="button" data-open ${overlays.length && user.url ? '' : 'disabled'}>Abrir</button></div></td>
+          <td class="stat-cell">${numberFormat.format(stats.comentarios || 0)}</td>
+          <td class="stat-cell">${numberFormat.format(stats.regalos || 0)}</td>
+          <td class="stat-cell">${numberFormat.format(stats.diamantes || 0)}</td>
+          <td>${user.activo && user.clientesSocket > 0 ? `<button class="button button-small" type="button" data-restart="${user.user}">Reiniciar</button>` : '—'}</td>
+        </tr>`;
+      }).join('');
+
+      const empty = filtered.length === 0;
+      $('emptyUsers').classList.toggle('hidden', !empty);
+      $('userRows').classList.toggle('hidden', empty);
+      if (empty) {
+        const hasUsers = users.length > 0;
+        $('emptyTitle').textContent = hasUsers ? 'No hay resultados' : 'No hay usuarios cargados';
+        $('emptyText').textContent = hasUsers ? 'Prueba con otro usuario o filtro.' : 'Pulsa “Actualizar” para cargar las cuentas registradas.';
+      }
+    }
+
+    async function cargarEstado() {
+      renderUsers(await api('/status'));
+    }
+
+    async function actualizarUsuarios() {
+      const button = $('refreshButton');
+      button.disabled = true;
+      try {
+        const data = await api('/users');
+        renderUsers(data);
+        avisar(`Lista actualizada: ${data.length} usuario(s).`);
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo actualizar: ${error.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function describirEvento(event) {
+      const data = event.data || {};
+      switch (event.type) {
+        case 'comment': return `${data.nickname || data.uniqueId || 'Usuario'}: ${data.comment || ''}`;
+        case 'gift': return `${data.nickname || data.uniqueId || 'Usuario'} envió ${data.cantidad || 1} × ${data.giftName || 'regalo'} · ${data.diamantes || 0} diamantes`;
+        case 'like': return `${data.nickname || data.uniqueId || 'Usuario'} dio ${data.likes || 0} likes`;
+        case 'follow': return `${data.nickname || data.uniqueId || 'Usuario'} siguió la cuenta`;
+        case 'share': return `${data.nickname || data.uniqueId || 'Usuario'} compartió la transmisión`;
+        case 'join': return `${data.nickname || data.uniqueId || 'Usuario'} entró al LIVE`;
+        case 'viewers': return `${data.viewerCount || 0} espectadores`;
+        case 'status': return data.live ? 'La transmisión está en vivo' : `Transmisión desconectada${data.motivo ? ` · ${data.motivo}` : ''}`;
+        default: return JSON.stringify(data);
+      }
+    }
+
+    function renderEvents() {
+      const query = $('eventSearch').value.trim().replace(/^@/, '').toLowerCase();
+      const items = [...$('eventList').querySelectorAll('[data-event-user]')];
+      let shown = 0;
+      items.forEach((item) => {
+        const matches = !query || item.dataset.eventUser.includes(query);
+        item.classList.toggle('hidden', !matches);
+        if (matches) shown++;
+      });
+      const empty = $('emptyEvents');
+      if (items.length === 0) {
+        empty.textContent = 'Los eventos aparecerán cuando haya actividad en vivo.';
+        empty.classList.remove('hidden');
+      } else if (shown === 0) {
+        empty.textContent = 'No hay eventos para ese usuario.';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+      }
+    }
+
+    function agregarEvento(event) {
+      if (!event || !event.user || ['like', 'viewers'].includes(event.type)) return;
+      const empty = $('emptyEvents');
+      empty.classList.add('hidden');
+      const item = document.createElement('div');
+      item.className = 'event-item';
+      item.dataset.eventUser = String(event.user).toLowerCase();
+      const time = document.createElement('time');
+      time.className = 'event-time';
+      const eventDate = new Date(event.ts || Date.now());
+      const validEventDate = Number.isNaN(eventDate.getTime()) ? new Date() : eventDate;
+      time.dateTime = validEventDate.toISOString();
+      time.textContent = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(validEventDate);
+      const user = document.createElement('span');
+      user.className = 'event-user';
+      user.textContent = `@${event.user}`;
+      const message = document.createElement('span');
+      message.className = 'event-text';
+      const type = document.createElement('span');
+      type.className = 'event-type';
+      type.textContent = event.type || 'evento';
+      message.append(type, document.createTextNode(describirEvento(event)));
+      item.append(time, user, message);
+      $('eventList').prepend(item);
+      const eventItems = $('eventList').querySelectorAll('[data-event-user]');
+      if (eventItems.length > 150) eventItems[eventItems.length - 1].remove();
+      renderEvents();
+    }
+
+    function setConnection(state, text) {
+      $('connectionState').classList.toggle('is-connected', state === 'connected');
+      $('connectionState').classList.toggle('is-error', state === 'error');
+      $('connectionText').textContent = text;
+    }
+
+    async function iniciarPanel() {
+      $('loginView').classList.add('hidden');
+      $('dashboard').classList.remove('hidden');
+      try {
+        overlays = await api('/overlays');
+        await actualizarUsuarios();
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo cargar el panel: ${error.message}`, 'error');
+      }
+      if ($('dashboard').classList.contains('hidden')) return;
+
+      if (socket) socket.disconnect();
+      socket = io('/admin', { auth: { key: adminKey } });
+      socket.on('connect', () => setConnection('connected', 'Tiempo real'));
+      socket.on('disconnect', () => setConnection('error', 'Desconectado'));
+      socket.on('connect_error', () => setConnection('error', 'Sin conexión'));
+      socket.on('tiktok', agregarEvento);
+
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        cargarEstado().catch((error) => {
+          if (error.message !== 'unauthorized') setConnection('error', 'Error actualizando');
+        });
+      }, 15000);
+    }
+
+    $('loginForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = $('loginButton');
+      button.disabled = true;
+      $('loginError').textContent = '';
+      adminKey = $('keyInput').value;
+      try {
+        await api('/status');
+        sessionStorage.setItem('adminKey', adminKey);
+        await iniciarPanel();
+      } catch (error) {
+        $('loginError').textContent = error.message === 'unauthorized'
+          ? 'La clave no es correcta.'
+          : `No se pudo conectar con el servidor: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
     });
-    message.textContent = `Usuario @${result.usuario} creado. Enlace universal: ${result.url}`;
-    $('newUsername').value = '';
-    await cargar();
-  } catch (error) {
-    message.textContent = `Error: ${error.message}`;
-  } finally {
-    button.disabled = false;
-  }
-});
-$('logout').onclick = () => { sessionStorage.removeItem('adminKey'); location.reload(); };
-$('whatsappBtn').onclick = () => window.location.assign('/whatsapp');
-$('clearLog').onclick = () => { $('log').innerHTML = ''; };
-$('rows').addEventListener('click', async (e) => {
-  const button = e.target.closest('button');
-  if (!button) return;
-  if (button.hasAttribute('data-open-overlay')) {
-    const row = button.closest('tr');
-    const slug = row.querySelector('[data-overlay-select]').value;
-    const selectorUrl = new URL(row.querySelector('[data-user-url]').href);
-    const overlayUrl = new URL(`${encodeURIComponent(slug)}/`, selectorUrl);
-    overlayUrl.search = '';
-    overlayUrl.searchParams.set('user', row.dataset.user);
-    window.open(overlayUrl.href, '_blank', 'noopener');
-    return;
-  }
-  const restartUser = button.dataset.restart;
-  if (restartUser) {
-    try {
-      await api('/restart/' + encodeURIComponent(restartUser), 'POST');
-      await cargar();
-    } catch (error) {
-      $('listMsg').textContent = `Error: ${error.message}`;
-    }
-  }
-});
 
-if (KEY) api('/status').then(iniciar).catch(() => sessionStorage.removeItem('adminKey'));
-</script>
+    $('toggleKey').addEventListener('click', () => {
+      const visible = $('keyInput').type === 'text';
+      $('keyInput').type = visible ? 'password' : 'text';
+      $('toggleKey').textContent = visible ? 'Mostrar' : 'Ocultar';
+      $('toggleKey').setAttribute('aria-pressed', String(!visible));
+      $('toggleKey').setAttribute('aria-label', visible ? 'Mostrar clave' : 'Ocultar clave');
+    });
+    $('logoutButton').addEventListener('click', cerrarSesion);
+    $('refreshButton').addEventListener('click', actualizarUsuarios);
+    $('userSearch').addEventListener('input', () => renderUsers(users));
+    $('statusFilter').addEventListener('change', () => renderUsers(users));
+    $('eventSearch').addEventListener('input', renderEvents);
+    $('clearEvents').addEventListener('click', () => {
+      $('eventList').querySelectorAll('[data-event-user]').forEach((item) => item.remove());
+      renderEvents();
+    });
+
+    $('syncButton').addEventListener('click', async () => {
+      const button = $('syncButton');
+      button.disabled = true;
+      try {
+        await api('/sync', 'POST');
+        await cargarEstado();
+        avisar('Usuarios revalidados correctamente.');
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo revalidar: ${error.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $('createForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = $('createButton');
+      const message = $('createMessage');
+      button.disabled = true;
+      message.textContent = 'Creando acceso…';
+      try {
+        const result = await api('/users', 'POST', {
+          usuario: $('newUsername').value.trim(),
+          fecha_pago: $('newPaymentDate').value,
+        });
+        const link = document.createElement('a');
+        link.href = result.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Abrir enlace universal';
+        message.replaceChildren(document.createTextNode(`Acceso creado para @${result.usuario}. `), link);
+        $('newUsername').value = '';
+        await actualizarUsuarios();
+      } catch (error) {
+        message.textContent = error.message === 'unauthorized' ? 'La sesión expiró.' : `No se pudo crear: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $('userRows').addEventListener('click', async (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const row = button.closest('tr');
+      if (button.hasAttribute('data-open')) {
+        const universalLink = row.querySelector('a[href]');
+        const slug = decodeURIComponent(row.querySelector('[data-template]').value);
+        if (!universalLink || !slug) return;
+        const overlayUrl = new URL(`${encodeURIComponent(slug)}/`, universalLink.href);
+        overlayUrl.search = '';
+        overlayUrl.searchParams.set('user', row.dataset.user);
+        window.open(overlayUrl.href, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const user = button.dataset.restart;
+      if (!user) return;
+      button.disabled = true;
+      try {
+        await api(`/restart/${encodeURIComponent(user)}`, 'POST');
+        await cargarEstado();
+        avisar(`Conexión de @${user} reiniciada.`);
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo reiniciar: ${error.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    setDefaultDate();
+    if (adminKey) {
+      api('/status')
+        .then(iniciarPanel)
+        .catch((error) => {
+          sessionStorage.removeItem('adminKey');
+          adminKey = '';
+          mostrarLogin(error.message === 'unauthorized' ? 'La sesión expiró. Ingresa de nuevo.' : 'No se pudo conectar con el servidor.');
+        });
+    }
+  </script>
 </body>
 </html>
