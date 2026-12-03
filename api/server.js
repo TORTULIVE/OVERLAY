@@ -1073,6 +1073,17 @@ app.get('/admin/templates', admin, async (req, res) => {
   }
 });
 
+app.get('/admin/template-manager-url', admin, async (req, res) => {
+  try {
+    if (!overlayBaseUrl) await inicializarHojasGAS();
+    return res.json({ url: new URL('/admin/plantillas', overlayBaseUrl).href });
+  } catch (error) {
+    console.error('[Plantillas] No se pudo obtener el enlace de administración:', error.message);
+    reportarError(error, req, res, { accion: 'enlace_gestor_plantillas', estadoHttp: 502 });
+    return res.status(502).json({ error: 'No se pudo obtener el enlace para administrar plantillas' });
+  }
+});
+
 app.patch('/admin/templates/:slug', admin, async (req, res) => {
   const slug = String(req.params.slug || '').trim().toLowerCase();
   const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};

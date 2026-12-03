@@ -356,7 +356,10 @@
       <section class="panel" aria-labelledby="templatesTitle">
         <div class="panel-header">
           <div><h2 class="panel-title" id="templatesTitle">Plantillas</h2><p class="panel-subtitle">Activa o desactiva plantillas y su marca de agua.</p></div>
-          <button class="button button-small" id="refreshTemplatesButton" type="button">Actualizar</button>
+          <div class="panel-actions">
+            <a class="button button-small" id="templateManagerLink" target="_blank" rel="noopener noreferrer" hidden>Subir y administrar archivos</a>
+            <button class="button button-small" id="refreshTemplatesButton" type="button">Actualizar</button>
+          </div>
         </div>
         <div class="scroll-x">
           <table class="template-table">
@@ -552,6 +555,16 @@
       }
     }
 
+    async function cargarEnlaceGestorPlantillas() {
+      try {
+        const result = await api('/admin/template-manager-url');
+        $('templateManagerLink').href = result.url;
+        $('templateManagerLink').hidden = false;
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo abrir la gestión de archivos: ${error.message}`, 'error');
+      }
+    }
+
     async function cargarEstado() {
       renderUsers(await api('/status'));
     }
@@ -644,7 +657,7 @@
     async function iniciarPanel() {
       $('loginView').classList.add('hidden');
       $('dashboard').classList.remove('hidden');
-      await Promise.all([actualizarPlantillas(), actualizarUsuarios()]);
+      await Promise.all([actualizarPlantillas(), actualizarUsuarios(), cargarEnlaceGestorPlantillas()]);
       if ($('dashboard').classList.contains('hidden')) return;
 
       if (socket) socket.disconnect();
