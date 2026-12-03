@@ -659,6 +659,10 @@ io.on('connection', (socket) => {
 // Panel web en la raíz: http://TU_SERVIDOR/
 app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/admin', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 app.use('/admin', express.static(path.join(__dirname, 'public')));
 
 const admin = (req, res, next) =>
