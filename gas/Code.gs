@@ -92,6 +92,9 @@ function doPost(e) {
       }
     }
     if (body.accion === 'crear') return responder(crearUsuario(body));
+    if (body.accion === 'actualizar_estado_usuario') {
+      return responder(actualizarEstadoUsuario(body));
+    }
     if (body.accion === 'verificar_registro') return responder(verificarRegistro(body.usuario));
     if (body.accion === 'registrar_prueba') return responder(registrarPrueba(body));
     if (body.accion === 'registrar_error_registro') {
@@ -178,6 +181,31 @@ function crearUsuario(body) {
       url,
       activo: vence >= hoy(),
     };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function actualizarEstadoUsuario(body) {
+  const usuario = normalizar(body.usuario);
+  if (!/^[a-z0-9._]{2,24}$/.test(usuario) || typeof body.activo !== 'boolean') {
+    return { error: 'invalid_input' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hoja = obtenerHojaUsuarios();
+    const columnas = obtenerColumnasUsuarios(hoja);
+    if (columnas.usuario === undefined || columnas.estado === undefined) {
+      return { error: 'sheet_unavailable' };
+    }
+    const filas = hoja.getDataRange().getValues().slice(1);
+    const indice = filas.findIndex((fila) => normalizar(fila[columnas.usuario]) === usuario);
+    if (indice < 0) return { error: 'not_found' };
+
+    hoja.getRange(indice + 2, columnas.estado + 1).setValue(body.activo);
+    return { ok: true, usuario, habilitado: body.activo };
   } finally {
     lock.releaseLock();
   }
@@ -271,6 +299,7 @@ function listarUsuarios() {
         fecha_pago: fechaPago ? fechaPagoTexto(fechaPago) : null,
         vence: vence ? fechaPagoTexto(vence) : null,
         url: construirUrlUsuarioConConfig(usuario, urls),
+        habilitado: estadoHabilitado(fila[columnas.estado]),
         activo: estadoHabilitado(fila[columnas.estado]) && !!vence && vence >= hoy(),
       };
     });

@@ -139,11 +139,12 @@ Sin la API, el overlay puede servir la interfaz, pero no podrá retransmitir eve
 2. El overlay reenvía el formulario a la API; la API valida los datos, aplica límites y solicita a Evolution el envío de un código aleatorio de seis dígitos.
 3. Si Evolution responde con HTTP exitoso, la API conserva el desafío y registra en GAS solo tras validar el OTP. Si el envío falla o no responde, la API registra directamente sin pedir OTP. El mismo usuario no puede volver a reclamar otra prueba.
 4. La API mantiene los desafíos en memoria: vencen en 5 minutos, permiten 5 intentos y se limita el envío a uno por minuto, hasta 3 por WhatsApp y 10 por IP cada hora.
-5. El navegador guarda el usuario en `localStorage` y valida la cuenta en cada inicio de la PWA.
-6. El cliente elige una plantilla desde el selector y la abre.
-7. La plantilla se conecta únicamente al servidor de overlays.
-8. El servidor de overlays consulta la API, que actúa como puente a GAS, y abre una conexión privada con la API.
-9. La API valida el usuario con GAS, crea la conexión TikTok LIVE y une el socket del overlay a la sala privada del usuario; la API emite sus eventos y el overlay los retransmite a la plantilla.
+5. En el navegador normal, la página pública muestra la opción de instalar tortu.live; solo la PWA permite crear una cuenta o elegir una plantilla.
+6. La PWA instalada guarda el usuario en `localStorage` y valida la cuenta en cada inicio.
+7. El cliente elige una plantilla desde el selector y la abre.
+8. La plantilla se conecta únicamente al servidor de overlays.
+9. El servidor de overlays consulta la API, que actúa como puente a GAS, y abre una conexión privada con la API.
+10. La API valida el usuario con GAS, crea la conexión TikTok LIVE y une el socket del overlay a la sala privada del usuario; la API emite sus eventos y el overlay los retransmite a la plantilla.
 
 El botón de WhatsApp abre un chat con el programador en `+595 981 133313`. Si la cuenta venció, el selector informa el vencimiento e invita a solicitar una ampliación por WhatsApp.
 
@@ -151,7 +152,9 @@ Crear o listar usuarios no inicia una conexion TikTok. La conexion comienza cuan
 
 ## Plantillas y administración
 
-Administra las plantillas desde `https://TU_OVERLAY/admin/plantillas`. Cada ZIP publicado se guarda en una carpeta propia con su HTML y recursos. Archivar oculta el overlay del selector sin borrar los archivos; eliminar borra permanentemente esa carpeta. La guía para preparar el ZIP está en [Contrato de plantillas](overlay/CONTRATO-PLANTILLAS.md).
+En el panel `https://TU_API/admin` puedes activar/desactivar usuarios y plantillas, y activar/desactivar la marca de agua por plantilla. La API usa la URL `OVERLAY_URL` guardada en la hoja `Config` y el secreto compartido `OVERLAY_GATEWAY_KEY` para comunicarse con el overlay. Desactivar un usuario corta su acceso sin borrar sus datos ni cambiar su vencimiento.
+
+Para subir o eliminar plantillas, abre `https://TU_OVERLAY/admin/plantillas`. Cada ZIP publicado se guarda en una carpeta propia con su HTML y recursos. Archivar oculta el overlay del selector sin borrar los archivos; eliminar borra permanentemente esa carpeta. La guía para preparar el ZIP está en [Contrato de plantillas](overlay/CONTRATO-PLANTILLAS.md).
 
 ## Estado en memoria
 

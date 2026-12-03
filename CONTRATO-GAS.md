@@ -271,13 +271,29 @@ Respuesta:
       "fecha_pago": "2026-01-01",
       "vence": "2026-12-31",
       "url": "https://overlays.example.com/?user=prueba_live",
+      "habilitado": true,
       "activo": true
     }
   ]
 }
 ```
 
-Los registros con fechas inválidas se incluyen con `vence: null` y `activo: false`. Las pruebas usan el valor de `fecha_vencimiento`; los usuarios antiguos sin esa columna calculan su vencimiento con `DIAS_SERVICIO`.
+`habilitado` refleja la columna `estado`; `activo` también requiere que la fecha de vencimiento sea válida y vigente. Los registros con fechas inválidas se incluyen con `vence: null` y `activo: false`. Las pruebas usan el valor de `fecha_vencimiento`; los usuarios antiguos sin esa columna calculan su vencimiento con `DIAS_SERVICIO`.
+
+### Activar o desactivar un usuario
+
+La API usa esta acción para cambiar la columna `estado` del usuario. Desactivar no borra el registro ni modifica su vencimiento:
+
+```json
+{
+  "accion": "actualizar_estado_usuario",
+  "usuario": "prueba_live",
+  "activo": false,
+  "apiKey": "secreto_compartido"
+}
+```
+
+Devuelve `{ "ok": true, "usuario": "prueba_live", "habilitado": false }`; los errores posibles son `invalid_input`, `not_found` y `sheet_unavailable`.
 
 ### Registro de logs y errores
 

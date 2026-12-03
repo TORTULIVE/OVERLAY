@@ -189,6 +189,7 @@
     .search-control { min-width: 210px; }
     .scroll-x { overflow-x: auto; }
     table { width: 100%; min-width: 920px; border-collapse: collapse; text-align: left; }
+    .template-table { min-width: 560px; }
     th { padding: 11px 15px; background: var(--surface-soft); color: #788194; font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
     td { padding: 13px 15px; border-top: 1px solid var(--line); font-size: 13px; vertical-align: middle; }
     tbody tr:hover { background: #fbfbfe; }
@@ -352,6 +353,20 @@
         <div class="table-empty hidden" id="emptyUsers"><strong id="emptyTitle">No hay usuarios cargados</strong><span id="emptyText">Actualiza la lista para consultar las cuentas.</span></div>
       </section>
 
+      <section class="panel" aria-labelledby="templatesTitle">
+        <div class="panel-header">
+          <div><h2 class="panel-title" id="templatesTitle">Plantillas</h2><p class="panel-subtitle">Activa o desactiva plantillas y su marca de agua.</p></div>
+          <button class="button button-small" id="refreshTemplatesButton" type="button">Actualizar</button>
+        </div>
+        <div class="scroll-x">
+          <table class="template-table">
+            <thead><tr><th>Plantilla</th><th>Estado</th><th>Marca de agua</th></tr></thead>
+            <tbody id="templateRows"></tbody>
+          </table>
+        </div>
+        <div class="table-empty hidden" id="emptyTemplates"><strong>No hay plantillas</strong><span>Cuando se publiquen aparecerán aquí.</span></div>
+      </section>
+
       <section class="panel" aria-labelledby="eventsTitle">
         <div class="panel-header">
           <div><h2 class="panel-title" id="eventsTitle">Eventos en vivo</h2><p class="panel-subtitle">Actividad recibida desde las transmisiones.</p></div>
@@ -376,6 +391,7 @@
     let toastTimer = null;
     let overlays = [];
     let users = [];
+    let templates = [];
     const $ = (id) => document.getElementById(id);
     const numberFormat = new Intl.NumberFormat('es');
 
@@ -450,6 +466,7 @@
     }
 
     function estadoUsuario(user) {
+      if (!user.habilitado) return { label: 'Desactivado', className: 'status-expired' };
       if (!user.activo) return { label: 'Vencido', className: 'status-expired' };
       if (user.conectado) return { label: 'En vivo', className: 'status-live' };
       if (user.clientesSocket > 0) return { label: 'Overlay conectado', className: 'status-ready' };
@@ -488,14 +505,14 @@
           : `<span class="user-name">@${esc(user.user)}</span>`;
         return `<tr data-user="${esc(user.user)}">
           <td>${universalLink}<div class="user-handle">TikTok LIVE</div></td>
-          <td>${user.activo ? '<span class="status-pill status-live">Vigente</span>' : '<span class="status-pill status-expired">Vencido</span>'}</td>
+          <td>${!user.habilitado ? '<span class="status-pill status-expired">Desactivado</span>' : user.activo ? '<span class="status-pill status-live">Vigente</span>' : '<span class="status-pill status-expired">Vencido</span>'}</td>
           <td><span class="status-pill ${status.className}">${status.label}</span></td>
           <td>${formatoFecha(user.vence)}</td>
           <td><div class="overlay-actions"><select class="overlay-select" data-template aria-label="Elegir plantilla para ${esc(user.user)}" ${overlays.length && user.url ? '' : 'disabled'}>${templateOptions}</select><button class="button button-small" type="button" data-open ${overlays.length && user.url ? '' : 'disabled'}>Abrir</button></div></td>
           <td class="stat-cell">${numberFormat.format(stats.comentarios || 0)}</td>
           <td class="stat-cell">${numberFormat.format(stats.regalos || 0)}</td>
           <td class="stat-cell">${numberFormat.format(stats.diamantes || 0)}</td>
-          <td>${user.activo && user.clientesSocket > 0 ? `<button class="button button-small" type="button" data-restart="${user.user}">Reiniciar</button>` : '—'}</td>
+          <td><div class="overlay-actions">${user.activo && user.clientesSocket > 0 ? `<button class="button button-small" type="button" data-restart="${esc(user.user)}">Reiniciar</button>` : ''}<button class="button button-small" type="button" data-toggle-user="${esc(user.user)}">${user.habilitado ? 'Desactivar' : 'Activar'}</button></div></td>
         </tr>`;
       }).join('');
 
@@ -506,6 +523,32 @@
         const hasUsers = users.length > 0;
         $('emptyTitle').textContent = hasUsers ? 'No hay resultados' : 'No hay usuarios cargados';
         $('emptyText').textContent = hasUsers ? 'Prueba con otro usuario o filtro.' : 'Pulsa “Actualizar” para cargar las cuentas registradas.';
+      }
+    }
+
+    function renderTemplates(data) {
+      templates = Array.isArray(data) ? data : [];
+      overlays = templates.filter((template) => !template.archived).map((template) => template.slug);
+      $('templateRows').innerHTML = templates.map((template) => `
+        <tr data-template="${esc(template.slug)}">
+          <td class="user-name">${esc(plantillaLabel(template.slug))}</td>
+          <td><button class="button button-small" type="button" data-template-action="archive">${template.archived ? 'Activar' : 'Desactivar'}</button></td>
+          <td><button class="button button-small" type="button" data-template-action="watermark">${template.watermarkEnabled ? 'Desactivar marca' : 'Activar marca'}</button></td>
+        </tr>`).join('');
+      $('emptyTemplates').classList.toggle('hidden', templates.length > 0);
+      $('templateRows').classList.toggle('hidden', templates.length === 0);
+      renderUsers(users);
+    }
+
+    async function actualizarPlantillas() {
+      const button = $('refreshTemplatesButton');
+      button.disabled = true;
+      try {
+        renderTemplates(await api('/admin/templates'));
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudieron cargar las plantillas: ${error.message}`, 'error');
+      } finally {
+        button.disabled = false;
       }
     }
 
@@ -601,12 +644,7 @@
     async function iniciarPanel() {
       $('loginView').classList.add('hidden');
       $('dashboard').classList.remove('hidden');
-      try {
-        overlays = await api('/overlays');
-        await actualizarUsuarios();
-      } catch (error) {
-        if (error.message !== 'unauthorized') avisar(`No se pudo cargar el panel: ${error.message}`, 'error');
-      }
+      await Promise.all([actualizarPlantillas(), actualizarUsuarios()]);
       if ($('dashboard').classList.contains('hidden')) return;
 
       if (socket) socket.disconnect();
@@ -652,6 +690,7 @@
     });
     $('logoutButton').addEventListener('click', cerrarSesion);
     $('refreshButton').addEventListener('click', actualizarUsuarios);
+    $('refreshTemplatesButton').addEventListener('click', actualizarPlantillas);
     $('userSearch').addEventListener('input', () => renderUsers(users));
     $('statusFilter').addEventListener('change', () => renderUsers(users));
     $('eventSearch').addEventListener('input', renderEvents);
@@ -714,6 +753,24 @@
         window.open(overlayUrl.href, '_blank', 'noopener,noreferrer');
         return;
       }
+      const toggledUser = button.dataset.toggleUser;
+      if (toggledUser) {
+        const account = users.find((item) => item.user === toggledUser);
+        if (!account) return;
+        button.disabled = true;
+        try {
+          await api(`/users/${encodeURIComponent(toggledUser)}/status`, 'PATCH', {
+            activo: !account.habilitado,
+          });
+          await actualizarUsuarios();
+          avisar(`Usuario @${toggledUser} ${account.habilitado ? 'desactivado' : 'activado'}.`);
+        } catch (error) {
+          if (error.message !== 'unauthorized') avisar(`No se pudo cambiar el estado: ${error.message}`, 'error');
+        } finally {
+          button.disabled = false;
+        }
+        return;
+      }
       const user = button.dataset.restart;
       if (!user) return;
       button.disabled = true;
@@ -723,6 +780,32 @@
         avisar(`Conexión de @${user} reiniciada.`);
       } catch (error) {
         if (error.message !== 'unauthorized') avisar(`No se pudo reiniciar: ${error.message}`, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    $('templateRows').addEventListener('click', async (event) => {
+      const button = event.target.closest('button[data-template-action]');
+      if (!button) return;
+      const row = button.closest('tr');
+      const template = templates.find((item) => item.slug === row?.dataset.template);
+      if (!template) return;
+      button.disabled = true;
+      const changeWatermark = button.dataset.templateAction === 'watermark';
+      try {
+        await api(`/admin/templates/${encodeURIComponent(template.slug)}`, 'PATCH', {
+          archived: changeWatermark ? template.archived : !template.archived,
+          indicatorEnabled: template.indicatorEnabled,
+          watermarkEnabled: changeWatermark ? !template.watermarkEnabled : template.watermarkEnabled,
+          watermarkPosition: template.watermarkPosition,
+        });
+        await actualizarPlantillas();
+        avisar(changeWatermark
+          ? `Marca de agua ${template.watermarkEnabled ? 'desactivada' : 'activada'} para ${plantillaLabel(template.slug)}.`
+          : `Plantilla ${template.archived ? 'activada' : 'desactivada'}.`);
+      } catch (error) {
+        if (error.message !== 'unauthorized') avisar(`No se pudo actualizar: ${error.message}`, 'error');
       } finally {
         button.disabled = false;
       }

@@ -95,6 +95,16 @@ function validarOrigenAdmin(req, res, next) {
   }
 }
 
+function administrarMedianteGateway(req, res, next) {
+  const provided = Buffer.from(req.get('x-overlay-gateway-key') || '');
+  const expected = Buffer.from(OVERLAY_GATEWAY_KEY);
+  const authorized = provided.length === expected.length
+    && crypto.timingSafeEqual(provided, expected);
+  if (authorized) return next();
+  res.set('Cache-Control', 'no-store');
+  return res.status(401).json({ error: 'no autorizado' });
+}
+
 async function enviarAPI(ruta, datos, timeoutMs = 10000) {
   const apiUrl = normalizarUrl(API_URL);
   if (!apiUrl || !OVERLAY_GATEWAY_KEY) {
@@ -126,6 +136,26 @@ app.get('/admin/plantillas', administrarPlantillas, (req, res) => {
 app.get('/admin/api/plantillas', administrarPlantillas, (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(listAllOverlayTemplates());
+});
+app.get('/gateway/admin/templates', administrarMedianteGateway, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(listAllOverlayTemplates());
+});
+app.patch('/gateway/admin/templates/:slug', administrarMedianteGateway, (req, res) => {
+  const slug = normalizarSlug(req.params.slug);
+  const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+  if (!slug
+    || typeof archived !== 'boolean'
+    || typeof indicatorEnabled !== 'boolean'
+    || typeof watermarkEnabled !== 'boolean'
+    || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+    return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas.' });
+  }
+  const preferences = { archived, indicatorEnabled, watermarkEnabled, watermarkPosition };
+  if (!setOverlayPreferences(slug, preferences)) {
+    return res.status(404).json({ error: 'No se encontró la plantilla.' });
+  }
+  return res.json({ ok: true, slug, ...preferences });
 });
 app.post(
   '/admin/api/plantillas/:slug/upload',

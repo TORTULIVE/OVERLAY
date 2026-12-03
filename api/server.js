@@ -95,6 +95,7 @@ const overlaySockets = new Map(); // user -> active overlay socket id
 
 // Usuarios conocidos: solo se agregan cuando GAS valida una conexión.
 const clients = new Map();
+let overlayBaseUrl = null;
 
 function reportarError(error, req, res, contexto = {}) {
   if (res) res.locals.errorReported = true;
@@ -128,6 +129,8 @@ async function inicializarHojasGAS() {
   if (!result || result.ok !== true || !Array.isArray(result.hojas)) {
     throw new Error('GAS no confirmó la inicialización de las hojas');
   }
+  overlayBaseUrl = normalizarUrl(result.config?.OVERLAY_URL);
+  if (!overlayBaseUrl) throw new Error('GAS no devolvió una URL de overlay válida');
   console.log(`[GAS] Hojas verificadas: ${result.hojas.join(', ')}`);
 }
 
@@ -138,6 +141,24 @@ function normalizarUrl(value) {
   } catch {
     return null;
   }
+}
+
+async function solicitarAdminOverlay(ruta, method = 'GET', body) {
+  if (!overlayBaseUrl) await inicializarHojasGAS();
+  const response = await fetch(`${overlayBaseUrl.replace(/\/+$/, '')}${ruta}`, {
+    method,
+    headers: {
+      'x-overlay-gateway-key': OVERLAY_GATEWAY_KEY,
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `El overlay respondió HTTP ${response.status}`);
+  }
+  return data;
 }
 
 async function validarUsuarioGAS(user) {
@@ -153,7 +174,7 @@ async function validarUsuarioGAS(user) {
     throw new Error('La respuesta de GAS no incluye fecha o URL válidas');
   }
 
-  return { vence, activo: true, url };
+  return { vence, activo: true, habilitado: true, url };
 }
 
 function validarDatosRegistro(body) {
@@ -541,6 +562,7 @@ function estadoUsuarios() {
     user,
     vence: client.vence,
     activo: client.activo,
+    habilitado: client.habilitado !== false,
     url: client.url,
     conectado: !!sessions.get(user)?.connected,
     clientesSocket: io.sockets.adapter.rooms.get(user)?.size || 0,
@@ -937,7 +959,7 @@ app.post('/users', admin, async (req, res) => {
     }
 
     const activo = result.activo === true;
-    const client = { vence, activo, url };
+    const client = { vence, activo, habilitado: true, url };
     clients.set(usuario, client);
     res.status(201).json({
       usuario,
@@ -969,9 +991,11 @@ app.get('/users', admin, async (req, res) => {
       const fechaValida = vence && Number.isFinite(vence.getTime());
       const url = normalizarUrl(registro.url);
       const activo = registro.activo === true && !!fechaValida && !!url;
+      const habilitado = registro.habilitado === true;
       listados.set(user, {
         vence: fechaValida ? vence : null,
         activo: !!activo,
+        habilitado,
         url,
       });
     }
@@ -990,8 +1014,83 @@ app.get('/users', admin, async (req, res) => {
   }
 });
 
+app.patch('/users/:user/status', admin, async (req, res) => {
+  const usuario = String(req.params.user || '').trim().replace(/^@/, '').toLowerCase();
+  const { activo } = req.body || {};
+  if (!/^[a-z0-9._]{2,24}$/.test(usuario) || typeof activo !== 'boolean') {
+    return res.status(400).json({ error: 'usuario o estado inválido' });
+  }
+
+  try {
+    const result = await enviarGAS({
+      accion: 'actualizar_estado_usuario',
+      usuario,
+      activo,
+    });
+    if (result?.error === 'not_found') return res.status(404).json({ error: 'usuario no encontrado' });
+    if (!result || result.ok !== true || result.habilitado !== activo) {
+      throw new Error('Respuesta inesperada de GAS al actualizar el estado del usuario');
+    }
+
+    const client = clients.get(usuario);
+    if (client) {
+      client.habilitado = activo;
+      if (!activo) {
+        client.activo = false;
+        detenerSesion(usuario);
+      }
+    } else if (!activo) {
+      detenerSesion(usuario);
+    }
+    return res.json({ ok: true, usuario, habilitado: activo });
+  } catch (error) {
+    console.error(`[${usuario}] No se pudo actualizar el estado en GAS:`, error.message);
+    reportarError(error, req, res, {
+      accion: 'actualizar_estado_usuario',
+      usuario,
+      estadoHttp: 502,
+    });
+    return res.status(502).json({ error: 'No se pudo actualizar el estado del usuario' });
+  }
+});
+
 app.get('/status', admin, (req, res) => {
   res.json(estadoUsuarios());
+});
+
+app.get('/admin/templates', admin, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.json(await solicitarAdminOverlay('/gateway/admin/templates'));
+  } catch (error) {
+    console.error('[Plantillas] No se pudo consultar el overlay:', error.message);
+    reportarError(error, req, res, { accion: 'listar_plantillas_admin', estadoHttp: 502 });
+    return res.status(502).json({ error: 'No se pudieron cargar las plantillas' });
+  }
+});
+
+app.patch('/admin/templates/:slug', admin, async (req, res) => {
+  const slug = String(req.params.slug || '').trim().toLowerCase();
+  const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)
+    || typeof archived !== 'boolean'
+    || typeof indicatorEnabled !== 'boolean'
+    || typeof watermarkEnabled !== 'boolean'
+    || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+    return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas' });
+  }
+
+  try {
+    return res.json(await solicitarAdminOverlay(
+      `/gateway/admin/templates/${encodeURIComponent(slug)}`,
+      'PATCH',
+      { archived, indicatorEnabled, watermarkEnabled, watermarkPosition },
+    ));
+  } catch (error) {
+    console.error(`[Plantillas] No se pudo actualizar ${slug}:`, error.message);
+    reportarError(error, req, res, { accion: 'actualizar_plantilla_admin', estadoHttp: 502 });
+    return res.status(502).json({ error: 'No se pudo actualizar la plantilla' });
+  }
 });
 
 app.get('/overlays', admin, (req, res) => {

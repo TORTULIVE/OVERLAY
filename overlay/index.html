@@ -77,7 +77,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <header>
     <div class="top">
       <span class="live"><i></i>LIVE</span>
-      <a class="fb" id="fbWa" target="_blank" rel="noopener">
+      <a class="fb" id="fbWa" target="_blank" rel="noopener" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
         Danos tu opinión
       </a>
@@ -85,6 +85,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <h1 id="title">Tu overlay de TikTok LIVE</h1>
     <p class="lead" id="intro"></p>
   </header>
+
+  <section id="vInstall" hidden>
+    <div class="actions">
+      <p class="lead" id="installText"></p>
+      <button class="btn pink" id="installBtn" type="button">Instalar tortu.live</button>
+    </div>
+  </section>
 
   <section id="vLoad" hidden><div class="spin"></div><p id="loadText">Validando…</p></section>
 
@@ -130,11 +137,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <section id="vAccount" hidden>
     <p class="chip" id="chip"></p>
     <nav id="templates" aria-label="Plantillas disponibles"></nav>
-    <div class="note" id="install" hidden>
-      <p id="installText"></p>
-      <button class="btn ghost" id="installBtn" type="button">Instalar en este celular</button>
-      <button class="link" id="installNo" type="button">Ahora no</button>
-    </div>
     <div class="foot">
       <a class="btn wa" id="waLink" target="_blank" rel="noopener">Escribir por WhatsApp</a>
       <button class="rm" id="removeBtn" type="button" title="Quitar el usuario guardado de este dispositivo">Quitar usuario</button>
@@ -171,9 +173,10 @@ const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCa
 const find = (c) => countries.find((e) => e[0] === c);
 const wa = (el, msg) => { el.href = `https://wa.me/${WA}?text=${encodeURIComponent(msg)}`; };
 const feedback = (user) => wa($('fbWa'), `Hola, te escribo mi opinión sobre el overlay de TikTok LIVE${user ? ` (mi usuario es @${user})` : ''}:\n\nLo que me gusta:\n\nLo que mejoraría:\n`);
-const views = ['vLoad', 'registerForm', 'vAccount', 'vError'];
+const views = ['vInstall', 'vLoad', 'registerForm', 'vAccount', 'vError'];
 const show = (id) => views.forEach((v) => { $(v).hidden = v !== id; });
 const head = (t, i) => { $('title').textContent = t; $('intro').textContent = i; };
+const standalone = ['standalone', 'fullscreen'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
 
 /* ---------- Usuario y teléfono ---------- */
 function cleanUser(v) {
@@ -299,6 +302,7 @@ $('list').addEventListener('click', (e) => {
 
 /* ---------- Vistas ---------- */
 function toRegister(msg = '', user = '') {
+  if (!standalone) return showInstall();
   registrationChallenge = null;
   $('verificationField').hidden = true;
   $('verificationCode').value = '';
@@ -318,6 +322,7 @@ function fail(title, msg, user) {
   $('retryBtn').onclick = () => resolver(user);
 }
 function expired(user) {
+  if (!standalone) return showInstall();
   feedback(user);
   show('vAccount');
   head('Tu prueba venció', 'Escríbenos para ampliar el plazo y seguir usando el overlay.');
@@ -334,6 +339,7 @@ function daysLeft(v) {
   return y ? Math.ceil((new Date(y, m - 1, d + 1) - Date.now()) / 864e5) : null;
 }
 async function showAccount(user, vence) {
+  if (!standalone) return showInstall();
   const res = await fetch('/__overlays.json', { cache: 'no-store' });
   const list = await res.json();
   if (!res.ok || !Array.isArray(list)) throw new Error('No se pudieron cargar las plantillas.');
@@ -359,9 +365,9 @@ async function showAccount(user, vence) {
     return a;
   }));
   history.replaceState(null, '', `/?user=${encodeURIComponent(user)}`);
-  installUI();
 }
 async function resolver(user) {
+  if (!standalone) return showInstall();
   show('vLoad');
   $('loadText').textContent = `Validando @${user}…`;
   let res, data;
@@ -511,20 +517,59 @@ $('otherBtn').addEventListener('click', () => $('removeBtn').click());
 
 /* ---------- PWA ---------- */
 let deferred = null;
-const standalone = ['standalone', 'fullscreen'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-function installUI() {
-  const can = !standalone && !store.get('installDismissed') && (deferred || ios);
-  $('install').hidden = !can;
-  $('installBtn').hidden = !deferred;
-  $('installText').textContent = deferred
-    ? 'Instálala para abrirla en pantalla completa, como una app.'
-    : 'Para instalarla: toca Compartir y elige “Añadir a pantalla de inicio”.';
+let installAttempted = false;
+function showInstall() {
+  $('fbWa').hidden = true;
+  show('vInstall');
+  const alreadyInstalled = store.get('tortuInstalled') === '1';
+  head(
+    alreadyInstalled ? 'tortu.live ya está instalada' : 'Instala tortu.live',
+    alreadyInstalled ? 'Abre la app para crear tu acceso o elegir una plantilla.' : 'Instala la app para crear tu acceso o elegir una plantilla.',
+  );
+  installUI();
 }
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!$('vAccount').hidden) installUI(); });
-addEventListener('appinstalled', () => { deferred = null; $('install').hidden = true; });
-$('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; installUI(); });
-$('installNo').addEventListener('click', () => { store.set('installDismissed', '1'); $('install').hidden = true; });
+function installUI() {
+  $('installBtn').hidden = standalone;
+  const alreadyInstalled = store.get('tortuInstalled') === '1';
+  $('installBtn').textContent = alreadyInstalled ? 'Abrir tortu.live' : 'Instalar tortu.live';
+  if (alreadyInstalled) {
+    $('installText').textContent = new URLSearchParams(location.search).has('openApp')
+      ? 'Si no se abrió automáticamente, toca el icono de tortu.live instalado.'
+      : 'tortu.live ya está instalada. Pulsa para abrir la app.';
+  } else if (deferred) {
+    $('installText').textContent = 'Toca el botón para instalar la app.';
+  } else if (installAttempted && ios) {
+    $('installText').textContent = 'En Safari, toca Compartir y luego “Añadir a pantalla de inicio”.';
+  } else if (installAttempted) {
+    $('installText').textContent = 'Abre el menú del navegador y elige “Instalar aplicación” o “Añadir a pantalla de inicio”.';
+  } else {
+    $('installText').textContent = 'Pulsa el botón para instalar la app en tu dispositivo.';
+  }
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!$('vInstall').hidden) installUI(); });
+addEventListener('appinstalled', () => {
+  deferred = null;
+  store.set('tortuInstalled', '1');
+  if (!$('vInstall').hidden) installUI();
+});
+$('installBtn').addEventListener('click', async () => {
+  if (store.get('tortuInstalled') === '1') {
+    const appUrl = new URL('/', location.origin);
+    appUrl.searchParams.set('openApp', '1');
+    window.open(appUrl.href, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  if (!deferred) {
+    installAttempted = true;
+    return installUI();
+  }
+  deferred.prompt();
+  await deferred.userChoice;
+  deferred = null;
+  installAttempted = true;
+  installUI();
+});
 const syncOnline = () => { $('offline').hidden = navigator.onLine; };
 addEventListener('online', syncOnline); addEventListener('offline', syncOnline); syncOnline();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/service-worker.js').catch(() => {}));
@@ -534,8 +579,13 @@ wa($('helpWa'), 'Hola, quisiera consultar sobre el overlay de TikTok LIVE.');
 feedback('');
 setCountry(detectCountry());
 const start = cleanUser(new URLSearchParams(location.search).get('user') || store.get('overlayUsername'));
-if (start) { $('username').value = start; resolver(start); }
-else { toRegister(); if (matchMedia('(pointer:fine)').matches) $('username').focus(); }
+if (!standalone) showInstall();
+else {
+  store.set('tortuInstalled', '1');
+  $('fbWa').hidden = false;
+  if (start) { $('username').value = start; resolver(start); }
+  else { toRegister(); if (matchMedia('(pointer:fine)').matches) $('username').focus(); }
+}
 </script>
 </body>
 </html>
