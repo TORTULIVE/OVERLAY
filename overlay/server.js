@@ -25,9 +25,14 @@ const {
   API_URL = '',
   OVERLAY_GATEWAY_KEY,
   OVERLAY_ADMIN_KEY,
+  WHATSAPP_CONTACT_NUMBER = '595981133313',
 } = process.env;
 if (!OVERLAY_GATEWAY_KEY) throw new Error('Configura OVERLAY_GATEWAY_KEY en .env');
 if (!OVERLAY_ADMIN_KEY) throw new Error('Configura OVERLAY_ADMIN_KEY en .env');
+const whatsappContactNumber = WHATSAPP_CONTACT_NUMBER.replace(/\D/g, '');
+if (!/^[1-9]\d{6,14}$/.test(whatsappContactNumber)) {
+  throw new Error('Configura WHATSAPP_CONTACT_NUMBER con el número internacional de WhatsApp.');
+}
 const pwaDirectory = path.join(__dirname, 'pwa');
 const adminDirectory = path.join(__dirname, 'admin');
 const app = express();
@@ -129,6 +134,12 @@ async function enviarAPI(ruta, datos, timeoutMs = 10000) {
 
 app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/app-config.js', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.type('application/javascript').send(
+    `window.APP_CONFIG = ${JSON.stringify({ whatsappNumber: whatsappContactNumber })};`,
+  );
+});
 app.get('/admin', (req, res) => {
   return res.redirect(302, '/admin/plantillas');
 });

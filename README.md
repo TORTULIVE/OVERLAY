@@ -50,6 +50,7 @@ OVERLAY_TEMPLATES=
 OVERLAY_PORT=8080
 HOST=0.0.0.0
 API_URL=https://api.example.com
+WHATSAPP_CONTACT_NUMBER=595981133313
 OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
 OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 ```
@@ -60,6 +61,7 @@ OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 | `OVERLAY_PORT` | Puerto del servidor de overlays; predeterminado `8080` |
 | `HOST` | Interfaz de red de escucha en ambos servicios; predeterminado `0.0.0.0`; usa `127.0.0.1` para desarrollo local |
 | `API_URL` | En `overlay\.env`, origen público de la API que sirve de puente a GAS y Evolution |
+| `WHATSAPP_CONTACT_NUMBER` | En `overlay\.env`, teléfono internacional de contacto de WhatsApp, solo dígitos y con código de país |
 | `OVERLAY_ORIGINS` | Opcional en `api\.env`; CORS para clientes Socket.IO externos. El overlay integrado no la necesita |
 | `OVERLAY_TEMPLATES` | En `api\.env`, slugs que muestra el panel, separados por comas |
 | `GAS_API_URL` | En `api\.env`, URL pública de despliegue de Apps Script |

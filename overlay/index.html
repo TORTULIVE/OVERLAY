@@ -16,6 +16,7 @@ window.addEventListener('beforeinstallprompt', (event) => {
   window.deferredPwaPrompt = event;
 });
 </script>
+<script src="/app-config.js"></script>
 <title>TikTok LIVE Overlay</title>
 <style>
 :root{color-scheme:dark;--bg:#0d1017;--panel:#161b24;--line:#2a3141;--text:#f4f5f7;--muted:#9aa3b2;--pink:#fe2c55;--cyan:#25f4ee;--ok:#2fd27f;--err:#ff7a7a;--r:14px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -171,7 +172,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const countries = 'PY|Paraguay|+595;AR|Argentina|+54;UY|Uruguay|+598;BR|Brasil|+55;CL|Chile|+56;BO|Bolivia|+591;PE|Perú|+51;CO|Colombia|+57;EC|Ecuador|+593;VE|Venezuela|+58;MX|México|+52;US|Estados Unidos|+1;CA|Canadá|+1;ES|España|+34;PT|Portugal|+351;GB|Reino Unido|+44;DE|Alemania|+49;FR|Francia|+33;IT|Italia|+39;NL|Países Bajos|+31;BE|Bélgica|+32;CH|Suiza|+41;AT|Austria|+43;IE|Irlanda|+353;SE|Suecia|+46;NO|Noruega|+47;DK|Dinamarca|+45;FI|Finlandia|+358;PL|Polonia|+48;UA|Ucrania|+380;RU|Rusia|+7;TR|Turquía|+90;IL|Israel|+972;SA|Arabia Saudita|+966;AE|Emiratos Árabes Unidos|+971;IN|India|+91;PK|Pakistán|+92;BD|Bangladés|+880;CN|China|+86;JP|Japón|+81;KR|Corea del Sur|+82;TH|Tailandia|+66;VN|Vietnam|+84;ID|Indonesia|+62;MY|Malasia|+60;PH|Filipinas|+63;SG|Singapur|+65;AU|Australia|+61;NZ|Nueva Zelanda|+64;ZA|Sudáfrica|+27;EG|Egipto|+20;NG|Nigeria|+234;KE|Kenia|+254;GH|Ghana|+233;CR|Costa Rica|+506;PA|Panamá|+507;GT|Guatemala|+502;HN|Honduras|+504;SV|El Salvador|+503;NI|Nicaragua|+505;DO|República Dominicana|+1;CU|Cuba|+53;PR|Puerto Rico|+1;JM|Jamaica|+1;IS|Islandia|+354;GR|Grecia|+30;RO|Rumanía|+40;CZ|Chequia|+420;HU|Hungría|+36;HR|Croacia|+385;MA|Marruecos|+212;ET|Etiopía|+251;TZ|Tanzania|+255'
   .split(';').map((s) => s.split('|'));
 const $ = (id) => document.getElementById(id);
-const WA = '595981133313';
+const WA = window.APP_CONFIG.whatsappNumber;
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
