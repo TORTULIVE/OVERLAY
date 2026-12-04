@@ -39,6 +39,8 @@ form,section{display:flex;flex:1;flex-direction:column;gap:18px}
 .hint{min-height:19px;font-size:13.5px;color:var(--muted)}.hint.err{color:var(--err)}
 .help{font-size:14px;color:var(--muted)}.help a{color:var(--cyan)}
 .actions{position:sticky;bottom:0;margin-top:auto;display:grid;gap:8px;padding:18px 0 calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 22%)}
+#vInstall:not([hidden]){display:flex;flex:1;align-items:center;justify-content:center}
+#vInstall .actions{position:static;width:100%;margin:0;padding:0;background:none}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;padding:0 18px;border:0;border-radius:var(--r);color:#fff;font:inherit;font-size:17px;font-weight:700;text-decoration:none;cursor:pointer}
 .btn:active{transform:scale(.98)}.btn:disabled{opacity:.7}
 .pink{background:var(--pink)}.wa{background:#1a9c55}.ghost{background:var(--panel);border:1.5px solid var(--line)}
@@ -522,6 +524,7 @@ let installAttempted = false;
 function showInstall() {
   $('fbWa').hidden = true;
   show('vInstall');
+  store.del('tortuInstalled');
   const alreadyInstalled = store.get('tortuInstalled') === '1';
   head(
     alreadyInstalled ? 'tortu.live ya está instalada' : 'Instala tortu.live',
