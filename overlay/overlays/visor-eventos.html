@@ -36,6 +36,41 @@
     flex-direction: column;
     gap: 8px;
   }
+  #estadisticas {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 999;
+    width: min(250px, calc(100% - 32px));
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    background: rgba(18, 20, 28, 0.9);
+    color: var(--text);
+    font: 13px/1.3 system-ui, sans-serif;
+  }
+  #estadisticas-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 7px;
+    font-weight: 700;
+  }
+  #estadisticas-por-minuto { color: #34d399; font-variant-numeric: tabular-nums; }
+  #estadisticas-lista {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+  }
+  .estadistica-tipo {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .estadistica-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .estadistica-cantidad { font-variant-numeric: tabular-nums; }
   #prueba-audio {
     position: fixed;
     top: 16px;
@@ -124,10 +159,20 @@
   @media (prefers-reduced-motion: reduce) {
     .evento { animation: none; }
   }
+  @media (max-width: 520px) {
+    #estadisticas { top: 64px; }
+  }
 </style>
 </head>
 <body>
 <div id="lista" aria-live="polite"></div>
+<section id="estadisticas" aria-label="Estadísticas de eventos">
+  <div id="estadisticas-cabecera">
+    <span>Eventos por minuto</span>
+    <span><span id="estadisticas-por-minuto">0</span>/min</span>
+  </div>
+  <div id="estadisticas-lista"></div>
+</section>
 <div id="prueba-audio" role="group" aria-label="Prueba de audio">
   <span>Prueba audio</span>
   <button type="button" data-frecuencia="440">Grave</button>
@@ -151,83 +196,81 @@
     viewers: 'Espectadores'
   };
 
-  const lista = document.getElementById('lista');
-  const estadoAudio = document.getElementById('estado-audio');
-  let contextoAudio = null;
-  let gananciaMaestra = null;
-
-  const SONIDOS_EVENTO = {
-    comment: { notas: [523], onda: 'sine' },
-    gift: { notas: [659, 784, 988], onda: 'triangle' },
-    like: { notas: [880, 1047], onda: 'sine' },
-    follow: { notas: [587, 784], onda: 'triangle' },
-    share: { notas: [698, 880], onda: 'sine' },
-    join: { notas: [440], onda: 'triangle' },
-    status: { notas: [392, 523], onda: 'sine' },
-    viewers: { notas: [784], onda: 'triangle' }
+  const ICONOS_TIPO = {
+    comment: '💬',
+    gift: '🎁',
+    like: '❤️',
+    follow: '➕',
+    share: '↗️',
+    join: '👋',
+    status: '📡',
+    viewers: '👥'
   };
 
-  async function activarAudio() {
-    const ContextoAudio = window.AudioContext || window.webkitAudioContext;
-    if (!ContextoAudio) {
-      estadoAudio.textContent = 'Audio no disponible';
-      return false;
+  const lista = document.getElementById('lista');
+  const estadoAudio = document.getElementById('estado-audio');
+  const conteoPorMinuto = document.getElementById('estadisticas-por-minuto');
+  const listaEstadisticas = document.getElementById('estadisticas-lista');
+  const conteosEventos = Object.create(null);
+  const tiemposEventos = [];
+
+  for (const [tipo, nombre] of Object.entries(TIPOS)) {
+    const fila = document.createElement('div');
+    fila.className = 'estadistica-tipo';
+    const icono = document.createElement('span');
+    icono.setAttribute('aria-hidden', 'true');
+    icono.textContent = ICONOS_TIPO[tipo];
+    const etiqueta = document.createElement('span');
+    etiqueta.className = 'estadistica-nombre';
+    etiqueta.textContent = nombre;
+    const cantidad = document.createElement('strong');
+    cantidad.className = 'estadistica-cantidad';
+    cantidad.textContent = '0';
+    fila.append(icono, etiqueta, cantidad);
+    listaEstadisticas.appendChild(fila);
+    conteosEventos[tipo] = { total: 0, cantidad };
+  }
+
+  function actualizarEventosPorMinuto() {
+    const limite = Date.now() - 60000;
+    while (tiemposEventos.length && tiemposEventos[0] <= limite) tiemposEventos.shift();
+    conteoPorMinuto.textContent = String(tiemposEventos.length);
+  }
+
+  function registrarEstadistica(tipo) {
+    if (!conteosEventos[tipo]) {
+      const fila = document.createElement('div');
+      fila.className = 'estadistica-tipo';
+      const icono = document.createElement('span');
+      icono.setAttribute('aria-hidden', 'true');
+      icono.textContent = '🔔';
+      const etiqueta = document.createElement('span');
+      etiqueta.className = 'estadistica-nombre';
+      etiqueta.textContent = tipo;
+      const cantidad = document.createElement('strong');
+      cantidad.className = 'estadistica-cantidad';
+      cantidad.textContent = '0';
+      fila.append(icono, etiqueta, cantidad);
+      listaEstadisticas.appendChild(fila);
+      conteosEventos[tipo] = { total: 0, cantidad };
     }
 
-    try {
-      contextoAudio ||= new ContextoAudio();
-      if (!gananciaMaestra) {
-        gananciaMaestra = contextoAudio.createGain();
-        gananciaMaestra.gain.value = 1;
-        gananciaMaestra.connect(contextoAudio.destination);
-      }
-      if (contextoAudio.state !== 'running') await contextoAudio.resume();
-      if (contextoAudio.state !== 'running') throw new Error('El audio permanece suspendido');
-      estadoAudio.textContent = 'Audio activado al 100%';
-      window.removeEventListener('pointerdown', activarAudio);
-      window.removeEventListener('touchstart', activarAudio);
-      window.removeEventListener('keydown', activarAudio);
-      return true;
-    } catch (error) {
-      estadoAudio.textContent = 'Toca la pantalla para activar el audio';
-      console.error('No se pudo activar el audio:', error);
-      return false;
-    }
+    conteosEventos[tipo].total += 1;
+    conteosEventos[tipo].cantidad.textContent = String(conteosEventos[tipo].total);
+    tiemposEventos.push(Date.now());
+    actualizarEventosPorMinuto();
   }
 
-  window.addEventListener('pointerdown', activarAudio, { passive: true });
-  window.addEventListener('touchstart', activarAudio, { passive: true });
-  window.addEventListener('keydown', activarAudio);
-
-  function emitirNota(frecuencia, onda, cuando) {
-    const oscilador = contextoAudio.createOscillator();
-    const volumen = contextoAudio.createGain();
-    oscilador.type = onda;
-    oscilador.frequency.value = frecuencia;
-    volumen.gain.setValueAtTime(0.0001, cuando);
-    volumen.gain.exponentialRampToValueAtTime(1, cuando + 0.01);
-    volumen.gain.exponentialRampToValueAtTime(0.0001, cuando + 0.1);
-    oscilador.connect(volumen);
-    volumen.connect(gananciaMaestra);
-    oscilador.start(cuando);
-    oscilador.stop(cuando + 0.11);
-  }
-
-  function emitirSonido(tipo) {
-    const sonido = SONIDOS_EVENTO[tipo];
-    if (!sonido || !contextoAudio || contextoAudio.state !== 'running') return;
-
-    const inicio = contextoAudio.currentTime + 0.01;
-    sonido.notas.forEach((frecuencia, indice) => {
-      emitirNota(frecuencia, sonido.onda, inicio + indice * 0.11);
-    });
-  }
+  setInterval(actualizarEventosPorMinuto, 1000);
 
   document.getElementById('prueba-audio').addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-frecuencia]');
     if (!button) return;
-    if (!await activarAudio()) return;
-    emitirNota(Number(button.dataset.frecuencia), 'sine', contextoAudio.currentTime + 0.01);
+    if (!window.OverlayAudio || !await window.OverlayAudio.playTestTone(button.dataset.frecuencia)) {
+      estadoAudio.textContent = 'No se pudo activar el audio';
+      return;
+    }
+    estadoAudio.textContent = 'Tono de prueba reproducido al 100%';
   });
 
   function texto(clase, valor) {
@@ -269,7 +312,7 @@
 
   function mostrar(event) {
     if (!event || !event.type) return;
-    emitirSonido(event.type);
+    registrarEstadistica(event.type);
     const d = event.data || {};
     const apodo = d.nickname || d.uniqueId || (event.type === 'status' || event.type === 'viewers' ? 'Directo' : 'Anónimo');
 
@@ -279,7 +322,7 @@
     const cuerpo = document.createElement('div');
     cuerpo.className = 'cuerpo';
     cuerpo.appendChild(texto('apodo', apodo));
-    cuerpo.appendChild(texto('tipo', TIPOS[event.type] || event.type));
+    cuerpo.appendChild(texto('tipo', (ICONOS_TIPO[event.type] || '🔔') + ' ' + (TIPOS[event.type] || event.type)));
     const detalle = detalleDe(event);
     if (detalle) cuerpo.appendChild(texto('detalle', detalle));
 

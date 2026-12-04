@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tiktok-live-overlay-pwa-11';
+const CACHE_NAME = 'tiktok-live-overlay-pwa-12';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

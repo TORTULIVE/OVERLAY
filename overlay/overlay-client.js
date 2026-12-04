@@ -64,6 +64,7 @@
           message: reason,
         }));
         socket.on('tiktok', (event) => {
+          window.dispatchEvent(new CustomEvent('overlay:event', { detail: event }));
           if (event?.type === 'status') {
             updateStatus({
               state: event.data?.live === true ? 'connected' : event.data?.state || 'connecting',
