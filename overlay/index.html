@@ -521,6 +521,11 @@ $('otherBtn').addEventListener('click', () => $('removeBtn').click());
 let deferred = null;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
 let installAttempted = false;
+let installPoll = null;
+let autoOpenAttempted = false;
+const isStandalone = () =>
+  ['standalone', 'fullscreen'].some((mode) => matchMedia(`(display-mode: ${mode})`).matches)
+  || navigator.standalone === true;
 function showInstall() {
   $('fbWa').hidden = true;
   show('vInstall');
@@ -533,7 +538,7 @@ function showInstall() {
   installUI();
 }
 function installUI() {
-  $('installBtn').hidden = standalone;
+  $('installBtn').hidden = isStandalone();
   const alreadyInstalled = store.get('tortuInstalled') === '1';
   $('installBtn').textContent = alreadyInstalled ? 'Abrir tortu.live' : 'Instalar tortu.live';
   if (alreadyInstalled) {
@@ -550,11 +555,29 @@ function installUI() {
     $('installText').textContent = 'Pulsa el botón para instalar la app en tu dispositivo.';
   }
 }
+function checkInstallComplete() {
+  if (isStandalone()) {
+    store.set('tortuInstalled', '1');
+    if (installPoll) clearInterval(installPoll);
+    installPoll = null;
+    return;
+  }
+  if (store.get('tortuInstalled') !== '1') return;
+  if (installPoll) clearInterval(installPoll);
+  installPoll = null;
+  if (!$('vInstall').hidden) installUI();
+  if (autoOpenAttempted) return;
+  autoOpenAttempted = true;
+  const appUrl = new URL('/', location.origin);
+  appUrl.searchParams.set('openApp', '1');
+  window.open(appUrl.href, '_blank', 'noopener,noreferrer');
+}
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!$('vInstall').hidden) installUI(); });
 addEventListener('appinstalled', () => {
   deferred = null;
   store.set('tortuInstalled', '1');
   if (!$('vInstall').hidden) installUI();
+  checkInstallComplete();
 });
 $('installBtn').addEventListener('click', async () => {
   if (store.get('tortuInstalled') === '1') {
@@ -567,11 +590,17 @@ $('installBtn').addEventListener('click', async () => {
     installAttempted = true;
     return installUI();
   }
+  autoOpenAttempted = false;
   deferred.prompt();
-  await deferred.userChoice;
+  const choice = await deferred.userChoice;
   deferred = null;
   installAttempted = true;
   installUI();
+  if (choice.outcome === 'accepted') {
+    if (installPoll) clearInterval(installPoll);
+    installPoll = setInterval(checkInstallComplete, 1000);
+    checkInstallComplete();
+  }
 });
 const syncOnline = () => { $('offline').hidden = navigator.onLine; };
 addEventListener('online', syncOnline); addEventListener('offline', syncOnline); syncOnline();
