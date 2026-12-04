@@ -130,9 +130,7 @@ async function enviarAPI(ruta, datos, timeoutMs = 10000) {
 app.get('/favicon.ico', (req, res) => res.sendStatus(204));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/admin', (req, res) => {
-  const apiUrl = normalizarUrl(API_URL);
-  if (!apiUrl) return res.status(503).send('La administración no está disponible: configura API_URL.');
-  return res.redirect(302, new URL('/admin', apiUrl).href);
+  return res.redirect(302, '/admin/plantillas');
 });
 app.get('/admin/plantillas', administrarPlantillas, (req, res) => {
   res.set('Cache-Control', 'no-store');
