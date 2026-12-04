@@ -43,6 +43,8 @@ Por seguridad, el servidor limita el ZIP comprimido a 25 MB, el contenido extra�
 
 Cada plantilla tiene opciones persistentes e independientes para el indicador de conexión y la marca `tortu.live`, ambas habilitadas al publicar. El indicador muestra el usuario de la URL y cambia entre verde (LIVE conectado), amarillo (conectando/reintentando) y rojo (fallo). La marca enlaza a `https://tortu.live` y se puede ubicar en cualquiera de las cuatro esquinas. Las opciones se actualizan desde el administrador sin volver a subir el ZIP.
 
+El servidor inyecta el desbloqueo de audio en todas las plantillas. El navegador puede exigir una primera interacción del usuario; al tocar o hacer clic en el overlay, se reintentan los audios que fueron bloqueados.
+
 En Docker, configura un volumen persistente montado en `/data/overlays` (el `Dockerfile` declara ese punto de montaje). La primera inicialización copia allí las plantillas incluidas en la imagen. Si no se monta almacenamiento persistente, el contenido subido puede perderse al reemplazar el contenedor. En desarrollo, el directorio predeterminado `overlay\overlays\` permite seguir usando plantillas guardadas en el repositorio.
 
 ## URL universal

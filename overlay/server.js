@@ -235,6 +235,10 @@ app.get('/overlay-chrome.js', (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'overlay-chrome.js'));
 });
+app.get('/overlay-audio-unlock.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'overlay-audio-unlock.js'));
+});
 app.get('/__overlays.json', (req, res) => res.json(listOverlayTemplates()));
 app.post('/register/request-code', async (req, res) => {
   try {
@@ -381,11 +385,21 @@ function sendOverlayTemplate(template, slug, res, next) {
   fs.readFile(template, 'utf8', (error, html) => {
     if (error) return next(error);
     const preferences = getOverlayPreferences(slug);
+    const audioUnlockScript = '<script src="/overlay-audio-unlock.js"></script>';
+    const headTag = /<head\b[^>]*>/i;
+    const bodyTag = /<body\b[^>]*>/i;
+    if (headTag.test(html)) {
+      html = html.replace(headTag, (tag) => `${tag}${audioUnlockScript}`);
+    } else if (bodyTag.test(html)) {
+      html = html.replace(bodyTag, (tag) => `${tag}${audioUnlockScript}`);
+    } else {
+      html = `${audioUnlockScript}${html}`;
+    }
     if (preferences.indicatorEnabled || preferences.watermarkEnabled) {
       const chromeScript = `<script src="/overlay-chrome.js" data-slug="${slug}" data-indicator="${preferences.indicatorEnabled}" data-watermark="${preferences.watermarkEnabled}" data-watermark-position="${preferences.watermarkPosition}"></script>`;
-      const bodyTag = /<\/body\s*>/i;
-      html = bodyTag.test(html)
-        ? html.replace(bodyTag, `${chromeScript}</body>`)
+      const bodyEndTag = /<\/body\s*>/i;
+      html = bodyEndTag.test(html)
+        ? html.replace(bodyEndTag, `${chromeScript}</body>`)
         : `${html}${chromeScript}`;
     }
     res.set('Cache-Control', 'no-cache');
