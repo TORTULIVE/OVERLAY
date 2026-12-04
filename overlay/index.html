@@ -9,6 +9,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LIVE Overlay">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>
+window.deferredPwaPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  window.deferredPwaPrompt = event;
+});
+</script>
 <title>TikTok LIVE Overlay</title>
 <style>
 :root{color-scheme:dark;--bg:#0d1017;--panel:#161b24;--line:#2a3141;--text:#f4f5f7;--muted:#9aa3b2;--pink:#fe2c55;--cyan:#25f4ee;--ok:#2fd27f;--err:#ff7a7a;--r:14px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -518,7 +525,7 @@ $('removeBtn').addEventListener('click', () => {
 $('otherBtn').addEventListener('click', () => $('removeBtn').click());
 
 /* ---------- PWA ---------- */
-let deferred = null;
+let deferred = window.deferredPwaPrompt;
 const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
 let installAttempted = false;
 let installPoll = null;
@@ -575,6 +582,7 @@ function checkInstallComplete() {
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; if (!$('vInstall').hidden) installUI(); });
 addEventListener('appinstalled', () => {
   deferred = null;
+  window.deferredPwaPrompt = null;
   store.set('tortuInstalled', '1');
   if (!$('vInstall').hidden) installUI();
   checkInstallComplete();
@@ -594,6 +602,7 @@ $('installBtn').addEventListener('click', async () => {
   deferred.prompt();
   const choice = await deferred.userChoice;
   deferred = null;
+  window.deferredPwaPrompt = null;
   installAttempted = true;
   installUI();
   if (choice.outcome === 'accepted') {
