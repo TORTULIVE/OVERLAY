@@ -27,32 +27,22 @@
     pendingAudio.clear();
 
     for (const audio of audioElements) {
-      const wasMuted = audio.muted;
-      audio.muted = true;
       let result;
       try {
         result = nativePlay.call(audio);
       } catch {
-        audio.muted = wasMuted;
         remember(audio);
         continue;
       }
 
-      const finish = () => {
-        audio.pause();
-        audio.muted = wasMuted;
-      };
       if (result && typeof result.then === 'function') {
-        result.then(finish, () => {
-          audio.muted = wasMuted;
-          remember(audio);
-        });
-      } else {
-        finish();
+        result.catch(() => remember(audio));
       }
     }
   }
 
   document.addEventListener('pointerdown', unlockAudio, true);
+  document.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+  document.addEventListener('click', unlockAudio, true);
   document.addEventListener('keydown', unlockAudio, true);
 })();
