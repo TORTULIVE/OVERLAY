@@ -36,6 +36,31 @@
     flex-direction: column;
     gap: 8px;
   }
+  #prueba-audio {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    background: rgba(18, 20, 28, 0.9);
+    color: var(--text);
+    font: 600 13px/1.2 system-ui, sans-serif;
+  }
+  #prueba-audio button {
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 7px;
+    background: #334155;
+    color: inherit;
+    font: inherit;
+  }
+  #prueba-audio button:active { background: #475569; }
+  #estado-audio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .evento {
     --c: var(--join);
     display: flex;
@@ -103,6 +128,12 @@
 </head>
 <body>
 <div id="lista" aria-live="polite"></div>
+<div id="prueba-audio" role="group" aria-label="Prueba de audio">
+  <span>Prueba audio</span>
+  <button type="button" data-frecuencia="440">Grave</button>
+  <button type="button" data-frecuencia="880">Agudo</button>
+  <span id="estado-audio" role="status" aria-live="polite"></span>
+</div>
 
 <script src="/overlay-client.js"></script>
 <script>
@@ -121,6 +152,38 @@
   };
 
   const lista = document.getElementById('lista');
+  let contextoPruebaAudio = null;
+
+  document.getElementById('prueba-audio').addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-frecuencia]');
+    if (!button) return;
+    const ContextoAudio = window.AudioContext || window.webkitAudioContext;
+    if (!ContextoAudio) {
+      document.getElementById('estado-audio').textContent = 'Audio no disponible';
+      return;
+    }
+
+    try {
+      contextoPruebaAudio ||= new ContextoAudio();
+      await contextoPruebaAudio.resume();
+      const oscillator = contextoPruebaAudio.createOscillator();
+      const gain = contextoPruebaAudio.createGain();
+      const now = contextoPruebaAudio.currentTime;
+      oscillator.type = 'sine';
+      oscillator.frequency.value = Number(button.dataset.frecuencia);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      oscillator.connect(gain);
+      gain.connect(contextoPruebaAudio.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.3);
+      document.getElementById('estado-audio').textContent = 'Tono de prueba reproducido';
+    } catch (error) {
+      document.getElementById('estado-audio').textContent = 'No se pudo reproducir';
+      console.error('No se pudo reproducir el tono de prueba:', error);
+    }
+  });
 
   function texto(clase, valor) {
     const el = document.createElement('div');
