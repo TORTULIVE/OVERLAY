@@ -206,7 +206,7 @@ Tipos emitidos por la API:
 | `join` | Usuario |
 | `viewers` | `viewerCount` |
 
-El cliente dispara `overlay:event` con el evento original en `event.detail` y también llama a `onEvent(event)`. El reproductor global emite un sonido distinto al recibir cualquiera de los tipos de la tabla, con volumen al 100%. Los navegadores móviles exigen una interacción del usuario para habilitar audio; después del primer toque o clic, los sonidos de eventos se reproducen automáticamente. Las plantillas deben conectarse mediante `OverlayClient.connect()` para recibir esta integración.
+El overlay no añade tonos ni sonidos arcade a los eventos. Cada plantilla puede reproducir sus propios archivos de audio; en móviles, el navegador puede exigir una interacción inicial y el cliente reintenta los audios HTML pendientes tras el primer toque o clic.
 
 La PWA solicita mantener la pantalla encendida mientras está abierta y visible. El bloqueo se libera al ocultar o cerrar la página y se solicita de nuevo al volver. El navegador o el sistema operativo pueden denegarlo o liberarlo por ahorro de batería; la aplicación no puede mantener despierta la pantalla cuando está en segundo plano.
 

@@ -101,6 +101,7 @@ Algunos datos pueden faltar segun el evento. Comprueba su existencia antes de us
 - Mantén la animacion y la lista de eventos limitadas para evitar que la pagina se ralentice en directos largos.
 - Si muestras texto de comentarios o nombres, usa `textContent` en vez de insertar HTML.
 - Trata avatares e imagenes externas como opcionales: pueden estar ausentes o no cargar.
+- El servidor no agrega sonidos arcade a los eventos. Si la plantilla necesita audio, incluye sus propios archivos y reproduce esos sonidos; en móviles puede ser necesario un primer toque para habilitarlo.
 - No incluyas secretos, llamadas a GAS, URL del API ni logica de validacion.
 
 ## Publicación y revisión

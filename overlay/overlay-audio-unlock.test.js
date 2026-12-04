@@ -4,9 +4,8 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('retries blocked audio on touch without template-specific code', async () => {
+test('retries template audio and keeps the screen awake while visible', async () => {
   let userActivated = false;
-  let tonesPlayed = 0;
   let wakeLockRequests = 0;
   let wakeLockReleases = 0;
   const listeners = {};
@@ -45,41 +44,7 @@ test('retries blocked audio on touch without template-specific code', async () =
       return Promise.resolve();
     },
   };
-  class AudioContext {
-    constructor() {
-      this.state = 'suspended';
-      this.currentTime = 0;
-      this.destination = {};
-    }
-
-    resume() {
-      if (!userActivated) return Promise.reject(new Error('gesture required'));
-      this.state = 'running';
-      return Promise.resolve();
-    }
-
-    createGain() {
-      return {
-        gain: {
-          value: 0,
-          setValueAtTime() {},
-          exponentialRampToValueAtTime() {},
-        },
-        connect() {},
-      };
-    }
-
-    createOscillator() {
-      return {
-        frequency: { value: 0 },
-        connect() {},
-        start() { tonesPlayed += 1; },
-        stop() {},
-      };
-    }
-  }
   const window = {
-    AudioContext,
     addEventListener(type, handler) { windowListeners[type] = handler; },
     removeEventListener(type) { delete windowListeners[type]; },
   };
@@ -108,11 +73,8 @@ test('retries blocked audio on touch without template-specific code', async () =
   const nextEventSound = new HTMLAudioElement('/template/gift.mp3');
   await nextEventSound.play();
   assert.equal(nextEventSound.playing, true);
-
-  windowListeners['overlay:event']({ detail: { type: 'gift' } });
-  assert.equal(tonesPlayed, 3);
-  assert.equal(await window.OverlayAudio.playTestTone(880), true);
-  assert.equal(tonesPlayed, 4);
+  assert.equal(window.OverlayAudio, undefined);
+  assert.equal(windowListeners['overlay:event'], undefined);
 
   document.visibilityState = 'hidden';
   listeners.visibilitychange();

@@ -71,31 +71,6 @@
   }
   .estadistica-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .estadistica-cantidad { font-variant-numeric: tabular-nums; }
-  #prueba-audio {
-    position: fixed;
-    top: 16px;
-    right: 16px;
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 10px;
-    background: rgba(18, 20, 28, 0.9);
-    color: var(--text);
-    font: 600 13px/1.2 system-ui, sans-serif;
-  }
-  #prueba-audio button {
-    padding: 7px 10px;
-    border: 0;
-    border-radius: 7px;
-    background: #334155;
-    color: inherit;
-    font: inherit;
-  }
-  #prueba-audio button:active { background: #475569; }
-  #estado-audio { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .evento {
     --c: var(--join);
     display: flex;
@@ -173,12 +148,6 @@
   </div>
   <div id="estadisticas-lista"></div>
 </section>
-<div id="prueba-audio" role="group" aria-label="Prueba de audio">
-  <span>Prueba audio</span>
-  <button type="button" data-frecuencia="440">Grave</button>
-  <button type="button" data-frecuencia="880">Agudo</button>
-  <span id="estado-audio" role="status" aria-live="polite"></span>
-</div>
 
 <script src="/overlay-client.js"></script>
 <script>
@@ -208,7 +177,6 @@
   };
 
   const lista = document.getElementById('lista');
-  const estadoAudio = document.getElementById('estado-audio');
   const conteoPorMinuto = document.getElementById('estadisticas-por-minuto');
   const listaEstadisticas = document.getElementById('estadisticas-lista');
   const conteosEventos = Object.create(null);
@@ -262,16 +230,6 @@
   }
 
   setInterval(actualizarEventosPorMinuto, 1000);
-
-  document.getElementById('prueba-audio').addEventListener('click', async (event) => {
-    const button = event.target.closest('button[data-frecuencia]');
-    if (!button) return;
-    if (!window.OverlayAudio || !await window.OverlayAudio.playTestTone(button.dataset.frecuencia)) {
-      estadoAudio.textContent = 'No se pudo activar el audio';
-      return;
-    }
-    estadoAudio.textContent = 'Tono de prueba reproducido al 100%';
-  });
 
   function texto(clase, valor) {
     const el = document.createElement('div');
