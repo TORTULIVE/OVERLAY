@@ -152,37 +152,82 @@
   };
 
   const lista = document.getElementById('lista');
-  let contextoPruebaAudio = null;
+  const estadoAudio = document.getElementById('estado-audio');
+  let contextoAudio = null;
+  let gananciaMaestra = null;
+
+  const SONIDOS_EVENTO = {
+    comment: { notas: [523], onda: 'sine' },
+    gift: { notas: [659, 784, 988], onda: 'triangle' },
+    like: { notas: [880, 1047], onda: 'sine' },
+    follow: { notas: [587, 784], onda: 'triangle' },
+    share: { notas: [698, 880], onda: 'sine' },
+    join: { notas: [440], onda: 'triangle' },
+    status: { notas: [392, 523], onda: 'sine' },
+    viewers: { notas: [784], onda: 'triangle' }
+  };
+
+  async function activarAudio() {
+    const ContextoAudio = window.AudioContext || window.webkitAudioContext;
+    if (!ContextoAudio) {
+      estadoAudio.textContent = 'Audio no disponible';
+      return false;
+    }
+
+    try {
+      contextoAudio ||= new ContextoAudio();
+      if (!gananciaMaestra) {
+        gananciaMaestra = contextoAudio.createGain();
+        gananciaMaestra.gain.value = 1;
+        gananciaMaestra.connect(contextoAudio.destination);
+      }
+      if (contextoAudio.state !== 'running') await contextoAudio.resume();
+      if (contextoAudio.state !== 'running') throw new Error('El audio permanece suspendido');
+      estadoAudio.textContent = 'Audio activado al 100%';
+      window.removeEventListener('pointerdown', activarAudio);
+      window.removeEventListener('touchstart', activarAudio);
+      window.removeEventListener('keydown', activarAudio);
+      return true;
+    } catch (error) {
+      estadoAudio.textContent = 'Toca la pantalla para activar el audio';
+      console.error('No se pudo activar el audio:', error);
+      return false;
+    }
+  }
+
+  window.addEventListener('pointerdown', activarAudio, { passive: true });
+  window.addEventListener('touchstart', activarAudio, { passive: true });
+  window.addEventListener('keydown', activarAudio);
+
+  function emitirNota(frecuencia, onda, cuando) {
+    const oscilador = contextoAudio.createOscillator();
+    const volumen = contextoAudio.createGain();
+    oscilador.type = onda;
+    oscilador.frequency.value = frecuencia;
+    volumen.gain.setValueAtTime(0.0001, cuando);
+    volumen.gain.exponentialRampToValueAtTime(1, cuando + 0.01);
+    volumen.gain.exponentialRampToValueAtTime(0.0001, cuando + 0.1);
+    oscilador.connect(volumen);
+    volumen.connect(gananciaMaestra);
+    oscilador.start(cuando);
+    oscilador.stop(cuando + 0.11);
+  }
+
+  function emitirSonido(tipo) {
+    const sonido = SONIDOS_EVENTO[tipo];
+    if (!sonido || !contextoAudio || contextoAudio.state !== 'running') return;
+
+    const inicio = contextoAudio.currentTime + 0.01;
+    sonido.notas.forEach((frecuencia, indice) => {
+      emitirNota(frecuencia, sonido.onda, inicio + indice * 0.11);
+    });
+  }
 
   document.getElementById('prueba-audio').addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-frecuencia]');
     if (!button) return;
-    const ContextoAudio = window.AudioContext || window.webkitAudioContext;
-    if (!ContextoAudio) {
-      document.getElementById('estado-audio').textContent = 'Audio no disponible';
-      return;
-    }
-
-    try {
-      contextoPruebaAudio ||= new ContextoAudio();
-      await contextoPruebaAudio.resume();
-      const oscillator = contextoPruebaAudio.createOscillator();
-      const gain = contextoPruebaAudio.createGain();
-      const now = contextoPruebaAudio.currentTime;
-      oscillator.type = 'sine';
-      oscillator.frequency.value = Number(button.dataset.frecuencia);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-      oscillator.connect(gain);
-      gain.connect(contextoPruebaAudio.destination);
-      oscillator.start(now);
-      oscillator.stop(now + 0.3);
-      document.getElementById('estado-audio').textContent = 'Tono de prueba reproducido';
-    } catch (error) {
-      document.getElementById('estado-audio').textContent = 'No se pudo reproducir';
-      console.error('No se pudo reproducir el tono de prueba:', error);
-    }
+    if (!await activarAudio()) return;
+    emitirNota(Number(button.dataset.frecuencia), 'sine', contextoAudio.currentTime + 0.01);
   });
 
   function texto(clase, valor) {
@@ -224,6 +269,7 @@
 
   function mostrar(event) {
     if (!event || !event.type) return;
+    emitirSonido(event.type);
     const d = event.data || {};
     const apodo = d.nickname || d.uniqueId || (event.type === 'status' || event.type === 'viewers' ? 'Directo' : 'Anónimo');
 
