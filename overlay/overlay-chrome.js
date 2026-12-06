@@ -70,12 +70,8 @@
   if (watermarkEnabled) {
     const position = script?.dataset.watermarkPosition || 'bottom-left';
     const [vertical, horizontal] = position.split('-');
-    const watermark = document.createElement('a');
-    watermark.href = 'https://tortu.live';
-    watermark.target = '_blank';
-    watermark.rel = 'noopener noreferrer';
+    const watermark = document.createElement('span');
     watermark.textContent = 'tortu.live';
-    watermark.setAttribute('aria-label', 'Descarga juegos en tortu.live');
     Object.assign(watermark.style, {
       position: 'fixed',
       zIndex: '2147483646',
@@ -87,8 +83,7 @@
       color: 'rgba(255,255,255,.78)',
       font: '600 12px/1.2 system-ui,sans-serif',
       letterSpacing: '.04em',
-      textDecoration: 'none',
-      pointerEvents: 'auto',
+      pointerEvents: 'none',
     });
     document.body.append(watermark);
   }

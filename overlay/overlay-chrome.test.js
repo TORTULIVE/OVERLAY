@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('shows a non-clickable connection indicator with the current user', () => {
+test('shows non-clickable indicator and watermark labels', () => {
   const bodyChildren = [];
   const elements = [];
   const createElement = (tagName) => {
@@ -21,7 +21,7 @@ test('shows a non-clickable connection indicator with the current user', () => {
     return element;
   };
   const document = {
-    currentScript: { dataset: { indicator: 'true', watermark: 'false' } },
+    currentScript: { dataset: { indicator: 'true', watermark: 'true' } },
     body: { append: (element) => bodyChildren.push(element) },
     head: { append() {} },
     createElement,
@@ -46,4 +46,10 @@ test('shows a non-clickable connection indicator with the current user', () => {
   assert.equal(indicator.attributes['aria-live'], 'polite');
   assert.match(indicator.attributes['aria-label'], /Conectado: @mystreamer/);
   assert.match(elements.find((element) => element.tagName === 'style').textContent, /pointer-events: none/);
+
+  const watermark = bodyChildren[1];
+  assert.equal(watermark.tagName, 'span');
+  assert.equal(watermark.textContent, 'tortu.live');
+  assert.equal('href' in watermark, false);
+  assert.equal(watermark.style.pointerEvents, 'none');
 });
