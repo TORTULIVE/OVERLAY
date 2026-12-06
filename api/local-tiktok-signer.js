@@ -169,7 +169,7 @@ function configureLocalSignerRoutes({ RouteConfig, RoomIdRouteConfig, IsLiveRout
     const fetchResult = await webClient.getDeserializedObjectFromWebcastApi(
       'im/fetch/',
       { room_id: roomId, cursor: cursor || '' },
-      'WebcastResponse',
+      'ProtoMessageFetchResult',
       true,
     );
     return { fetchResult, fetchResultCookieHeader: '' };

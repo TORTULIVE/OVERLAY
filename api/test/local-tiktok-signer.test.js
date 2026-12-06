@@ -106,7 +106,7 @@ test('fetches the initial webcast response through the connector web client', as
   assert.deepEqual(calls, [[
     'im/fetch/',
     { room_id: '12345', cursor: 'previous-cursor' },
-    'WebcastResponse',
+    'ProtoMessageFetchResult',
     true,
   ]]);
   assert.deepEqual(result, { fetchResult, fetchResultCookieHeader: '' });
