@@ -28,6 +28,24 @@ test('maps normalized chat, social, like, and viewer events to API payloads', ()
     uniqueId: 'viewer',
     avatar: 'https://example.com/avatar.jpg',
   });
+  assert.deepEqual(mapLiveEvent({ type: 'share', user }), {
+    type: 'share',
+    data: {
+      userId: '42',
+      nickname: 'Viewer',
+      uniqueId: 'viewer',
+      avatar: 'https://example.com/avatar.jpg',
+    },
+  });
+  assert.deepEqual(mapLiveEvent({ type: 'join', user }), {
+    type: 'join',
+    data: {
+      userId: '42',
+      nickname: 'Viewer',
+      uniqueId: 'viewer',
+      avatar: 'https://example.com/avatar.jpg',
+    },
+  });
   assert.deepEqual(mapLiveEvent({
     type: 'like', user, likeCount: 3, totalLikeCount: 40,
   }), {
@@ -44,6 +62,53 @@ test('maps normalized chat, social, like, and viewer events to API payloads', ()
   assert.deepEqual(mapLiveEvent({ type: 'viewers', viewerCount: 99 }), {
     type: 'viewers',
     data: { viewerCount: 99 },
+  });
+});
+
+test('normalizes connector event names and payloads to the overlay contract', () => {
+  const oldUser = {
+    idStr: '42',
+    displayId: 'viewer',
+    nickname: 'Viewer',
+    avatarThumb: { urlList: ['https://example.com/avatar.jpg'] },
+  };
+  assert.deepEqual(mapLiveEvent({
+    type: 'member',
+    user: oldUser,
+  }), {
+    type: 'join',
+    data: {
+      userId: '42',
+      nickname: 'Viewer',
+      uniqueId: 'viewer',
+      avatar: 'https://example.com/avatar.jpg',
+    },
+  });
+  assert.deepEqual(mapLiveEvent({
+    type: 'roomUser',
+    viewerCount: 99,
+  }), {
+    type: 'viewers',
+    data: { viewerCount: 99 },
+  });
+  assert.deepEqual(mapLiveEvent({
+    type: 'gift',
+    user: oldUser,
+    gift: { id: 7, name: 'Rose', diamondCount: 2, type: 1 },
+    repeatCount: 3,
+    repeatEnd: true,
+  }), {
+    type: 'gift',
+    data: {
+      userId: '42',
+      nickname: 'Viewer',
+      uniqueId: 'viewer',
+      avatar: 'https://example.com/avatar.jpg',
+      giftName: 'Rose',
+      giftId: 7,
+      cantidad: 3,
+      diamantes: 6,
+    },
   });
 });
 

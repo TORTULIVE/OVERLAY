@@ -4,52 +4,69 @@ const Fiber = require('effect/Fiber');
 const Layer = require('effect/Layer');
 const Stream = require('effect/Stream');
 
-function mapLiveUser(user = {}) {
+function mapLiveUser(user = {}, event = {}) {
+  const avatar = user.avatarThumb || user.avatarMedium || user.avatarLarge;
   return {
-    userId: user.userId,
-    nickname: user.nickname,
-    uniqueId: user.uniqueId,
-    avatar: user.profilePictureUrl || null,
+    userId: user.userId || user.idStr || user.id || event.userId,
+    nickname: user.nickname || event.nickname,
+    uniqueId: user.uniqueId || user.displayId || event.uniqueId,
+    avatar: user.profilePictureUrl || avatar?.urlList?.[0] || event.profilePictureUrl || null,
   };
 }
 
 function mapLiveEvent(event) {
   if (!event) return null;
 
-  switch (event.type) {
-    case 'chat':
-      return {
-        type: 'comment',
-        data: { ...mapLiveUser(event.user), comment: event.comment },
-      };
-    case 'gift':
-      if (event.streaking) return null;
+  const type = {
+    chat: 'comment',
+    member: 'join',
+    roomUser: 'viewers',
+  }[event.type] || event.type;
+  const identity = () => mapLiveUser(event.user, event);
+
+  switch (type) {
+    case 'comment':
+      return { type: 'comment', data: { ...identity(), comment: event.comment } };
+    case 'gift': {
+      if (event.streaking ?? (
+        (event.gift?.type ?? event.giftDetails?.giftType ?? event.giftType) === 1
+        && !event.repeatEnd
+      )) return null;
+      const cantidad = Number(event.repeatCount) || 1;
+      const diamondCount = Number(
+        event.gift?.diamondCount ?? event.giftDetails?.diamondCount ?? event.diamondCount,
+      ) || 0;
+      const giftId = event.giftId ?? event.gift?.id;
       return {
         type: 'gift',
         data: {
-          ...mapLiveUser(event.user),
-          giftName: event.giftName || `Regalo ${event.giftId}`,
-          giftId: event.giftId,
-          cantidad: Number(event.repeatCount) || 1,
-          diamantes: Number(event.totalDiamonds)
-            || (Number(event.diamondCount) || 0) * (Number(event.repeatCount) || 1),
+          ...identity(),
+          giftName: event.gift?.name || event.giftDetails?.giftName
+            || event.giftName || `Regalo ${giftId}`,
+          giftId,
+          cantidad,
+          diamantes: Number(event.totalDiamonds) || diamondCount * cantidad,
         },
       };
+    }
     case 'like':
       return {
         type: 'like',
         data: {
-          ...mapLiveUser(event.user),
-          likes: event.likeCount,
-          total: event.totalLikeCount,
+          ...identity(),
+          likes: event.likeCount ?? event.count,
+          total: event.totalLikeCount ?? event.total,
         },
       };
-    case 'follow':
     case 'share':
     case 'join':
-      return { type: event.type, data: mapLiveUser(event.user) };
+    case 'follow':
+      return { type, data: identity() };
     case 'viewers':
-      return { type: 'viewers', data: { viewerCount: event.viewerCount } };
+      return {
+        type: 'viewers',
+        data: { viewerCount: event.viewerCount ?? event.totalUser ?? event.total },
+      };
     default:
       return null;
   }
