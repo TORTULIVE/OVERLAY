@@ -29,7 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev \
+    && chown -R node:node /app/node_modules/tiktok-signature
 
 COPY --chown=node:node . .
 USER node
