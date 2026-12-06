@@ -157,15 +157,13 @@ app.get('/gateway/admin/templates', administrarMedianteGateway, (req, res) => {
 });
 app.patch('/gateway/admin/templates/:slug', administrarMedianteGateway, (req, res) => {
   const slug = normalizarSlug(req.params.slug);
-  const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+  const { archived, indicatorEnabled } = req.body || {};
   if (!slug
     || typeof archived !== 'boolean'
-    || typeof indicatorEnabled !== 'boolean'
-    || typeof watermarkEnabled !== 'boolean'
-    || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+    || typeof indicatorEnabled !== 'boolean') {
     return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas.' });
   }
-  const preferences = { archived, indicatorEnabled, watermarkEnabled, watermarkPosition };
+  const preferences = { archived, indicatorEnabled };
   if (!setOverlayPreferences(slug, preferences)) {
     return res.status(404).json({ error: 'No se encontró la plantilla.' });
   }
@@ -201,15 +199,13 @@ app.patch(
   validarOrigenAdmin,
   (req, res) => {
     const slug = normalizarSlug(req.params.slug);
-    const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+    const { archived, indicatorEnabled } = req.body || {};
     if (!slug
       || typeof archived !== 'boolean'
-      || typeof indicatorEnabled !== 'boolean'
-      || typeof watermarkEnabled !== 'boolean'
-      || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+      || typeof indicatorEnabled !== 'boolean') {
       return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas.' });
     }
-    const preferences = { archived, indicatorEnabled, watermarkEnabled, watermarkPosition };
+    const preferences = { archived, indicatorEnabled };
     if (!setOverlayPreferences(slug, preferences)) {
       return res.status(404).json({ error: 'No se encontró la plantilla.' });
     }
@@ -395,8 +391,8 @@ function sendOverlayTemplate(template, slug, res, next) {
     } else {
       html = `${audioUnlockScript}${html}`;
     }
-    if (preferences.indicatorEnabled || preferences.watermarkEnabled) {
-      const chromeScript = `<script src="/overlay-chrome.js" data-slug="${slug}" data-indicator="${preferences.indicatorEnabled}" data-watermark="${preferences.watermarkEnabled}" data-watermark-position="${preferences.watermarkPosition}"></script>`;
+    if (preferences.indicatorEnabled) {
+      const chromeScript = `<script src="/overlay-chrome.js" data-slug="${slug}" data-indicator="true"></script>`;
       const bodyEndTag = /<\/body\s*>/i;
       html = bodyEndTag.test(html)
         ? html.replace(bodyEndTag, `${chromeScript}</body>`)

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('shows non-clickable indicator and watermark labels', () => {
+test('shows the connection indicator without adding any brand label', () => {
   const bodyChildren = [];
   const elements = [];
   const createElement = (tagName) => {
@@ -46,10 +46,5 @@ test('shows non-clickable indicator and watermark labels', () => {
   assert.equal(indicator.attributes['aria-live'], 'polite');
   assert.match(indicator.attributes['aria-label'], /Conectado: @mystreamer/);
   assert.match(elements.find((element) => element.tagName === 'style').textContent, /pointer-events: none/);
-
-  const watermark = bodyChildren[1];
-  assert.equal(watermark.tagName, 'span');
-  assert.equal(watermark.textContent, 'tortu.live');
-  assert.equal('href' in watermark, false);
-  assert.equal(watermark.style.pointerEvents, 'none');
+  assert.equal(bodyChildren.length, 1);
 });

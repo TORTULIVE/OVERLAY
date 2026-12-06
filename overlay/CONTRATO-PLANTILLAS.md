@@ -108,7 +108,7 @@ Algunos datos pueden faltar segun el evento. Comprueba su existencia antes de us
 
 El administrador del servidor publica el ZIP desde `https://TU_OVERLAY/admin/plantillas`. Una vez publicado, la plantilla aparece en el selector y se abre en `https://TU_OVERLAY/<slug>/?user=USUARIO`. El administrador también puede archivar la plantilla para ocultarla temporalmente o eliminarla junto con todos sus recursos.
 
-Cada plantilla muestra por defecto un indicador compartido con el usuario y el estado de conexión: verde cuando TikTok está conectado, amarillo mientras conecta o reintenta, y rojo cuando falla. También incluye por defecto la marca clicable `tortu.live`, que enlaza al sitio de descarga. En el administrador se pueden activar o desactivar ambos elementos por plantilla y elegir una de las cuatro esquinas para la marca.
+Cada plantilla puede mostrar un indicador compartido con el usuario y el estado de conexión: verde cuando TikTok está conectado, amarillo mientras conecta o reintenta, y rojo cuando falla. En el administrador se puede activar o desactivar el indicador por plantilla.
 
 Entrega el overlay probado en navegador con fondo transparente y rutas relativas. La administración y publicación se realizan en la app del overlay; no es necesario modificar el repositorio, el API, GAS ni sus variables de entorno.
 

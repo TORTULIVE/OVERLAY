@@ -1,7 +1,6 @@
 (() => {
   const script = document.currentScript;
   const indicatorEnabled = script?.dataset.indicator === 'true';
-  const watermarkEnabled = script?.dataset.watermark === 'true';
   const username = (new URLSearchParams(location.search).get('user') || '')
     .trim()
     .replace(/^@/, '')
@@ -67,24 +66,4 @@
     window.addEventListener('overlay:connection-status', (event) => renderStatus(event.detail));
   }
 
-  if (watermarkEnabled) {
-    const position = script?.dataset.watermarkPosition || 'bottom-left';
-    const [vertical, horizontal] = position.split('-');
-    const watermark = document.createElement('span');
-    watermark.textContent = 'tortu.live';
-    Object.assign(watermark.style, {
-      position: 'fixed',
-      zIndex: '2147483646',
-      [vertical]: vertical === 'bottom' && horizontal === 'right' && indicatorEnabled ? '54px' : '12px',
-      [horizontal]: '12px',
-      padding: '4px 8px',
-      borderRadius: '6px',
-      background: 'rgba(15,18,24,.58)',
-      color: 'rgba(255,255,255,.78)',
-      font: '600 12px/1.2 system-ui,sans-serif',
-      letterSpacing: '.04em',
-      pointerEvents: 'none',
-    });
-    document.body.append(watermark);
-  }
 })();

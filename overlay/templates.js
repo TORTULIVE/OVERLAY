@@ -6,8 +6,6 @@ const templatesDirectory = path.resolve(
 );
 const archiveStatePath = path.join(templatesDirectory, '.overlay-admin-state.json');
 const storageInitializedPath = path.join(templatesDirectory, '.overlay-storage-initialized');
-const watermarkPositions = new Set(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
-
 fs.mkdirSync(templatesDirectory, { recursive: true });
 
 if (templatesDirectory !== path.resolve(path.join(__dirname, 'overlays'))
@@ -82,10 +80,6 @@ function getOverlayPreferences(value, state = readArchiveState()) {
   return {
     archived: typeof saved === 'boolean' ? saved : saved?.archived === true,
     indicatorEnabled: saved?.indicatorEnabled !== false,
-    watermarkEnabled: saved?.watermarkEnabled !== false,
-    watermarkPosition: watermarkPositions.has(saved?.watermarkPosition)
-      ? saved.watermarkPosition
-      : 'bottom-left',
   };
 }
 

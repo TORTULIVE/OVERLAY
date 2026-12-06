@@ -41,7 +41,7 @@ Por seguridad, el servidor limita el ZIP comprimido a 25 MB, el contenido extra�
 
 **Archivar** impide que el slug aparezca en el selector y que se sirva la plantilla, pero conserva sus archivos y permite restaurarla. **Eliminar** borra la carpeta y no se puede deshacer desde el administrador.
 
-Cada plantilla tiene opciones persistentes e independientes para el indicador de conexión y la marca `tortu.live`, ambas habilitadas al publicar. El indicador muestra el usuario de la URL y cambia entre verde (LIVE conectado), amarillo (conectando/reintentando) y rojo (fallo). La marca enlaza a `https://tortu.live` y se puede ubicar en cualquiera de las cuatro esquinas. Las opciones se actualizan desde el administrador sin volver a subir el ZIP.
+Cada plantilla tiene una opción persistente para mostrar el indicador de conexión, habilitado al publicar. El indicador muestra el usuario de la URL y cambia entre verde (LIVE conectado), amarillo (conectando/reintentando) y rojo (fallo). Se actualiza desde el administrador sin volver a subir el ZIP.
 
 El servidor inyecta el desbloqueo de audio en todas las plantillas. El navegador puede exigir una primera interacción del usuario; al tocar o hacer clic en el overlay, se reintentan los audios que fueron bloqueados.
 

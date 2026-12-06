@@ -58,7 +58,7 @@
   <section>
     <h2>Plantillas</h2>
     <table>
-      <thead><tr><th>Identificador</th><th>Estado</th><th>Indicador</th><th>Marca de agua</th><th>Acciones</th></tr></thead>
+      <thead><tr><th>Identificador</th><th>Estado</th><th>Indicador</th><th>Acciones</th></tr></thead>
       <tbody id="templates"></tbody>
     </table>
   </section>
@@ -87,8 +87,6 @@
         body: JSON.stringify({
           archived: preferences.archived,
           indicatorEnabled: preferences.indicatorEnabled,
-          watermarkEnabled: preferences.watermarkEnabled,
-          watermarkPosition: preferences.watermarkPosition,
         }),
       });
       showMessage(successMessage, 'success');
@@ -126,7 +124,7 @@
       if (!templates.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 5;
+        cell.colSpan = 4;
         cell.className = 'empty';
         cell.textContent = 'Todavía no hay plantillas.';
         row.append(cell);
@@ -142,39 +140,6 @@
         status.textContent = template.archived ? 'Archivada' : 'Publicada';
         const indicator = document.createElement('td');
         indicator.append(checkboxSetting(template, 'indicatorEnabled', 'Conexión'));
-        const watermark = document.createElement('td');
-        const watermarkControls = document.createElement('div');
-        watermarkControls.style.cssText = 'display:grid;gap:6px';
-        watermarkControls.append(checkboxSetting(template, 'watermarkEnabled', 'tortu.live'));
-        const position = document.createElement('select');
-        position.setAttribute('aria-label', `Posición de la marca de agua: ${template.slug}`);
-        for (const [value, caption] of [
-          ['top-left', 'Arriba a la izquierda'],
-          ['top-right', 'Arriba a la derecha'],
-          ['bottom-left', 'Abajo a la izquierda'],
-          ['bottom-right', 'Abajo a la derecha'],
-        ]) {
-          const option = document.createElement('option');
-          option.value = value;
-          option.textContent = caption;
-          option.selected = template.watermarkPosition === value;
-          position.append(option);
-        }
-        position.disabled = !template.watermarkEnabled;
-        position.addEventListener('change', async () => {
-          try {
-            await savePreferences(
-              template,
-              { watermarkPosition: position.value },
-              `Posición de la marca actualizada para ${template.slug}.`,
-            );
-          } catch (error) {
-            showMessage(error.message, 'error');
-            await refresh();
-          }
-        });
-        watermarkControls.append(position);
-        watermark.append(watermarkControls);
         const actions = document.createElement('td');
         actions.className = 'actions';
 
@@ -217,7 +182,7 @@
         });
 
         actions.append(archive, remove);
-        row.append(name, status, indicator, watermark, actions);
+        row.append(name, status, indicator, actions);
         table.append(row);
       }
     }

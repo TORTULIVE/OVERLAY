@@ -1043,12 +1043,10 @@ app.get('/admin/template-manager-url', admin, async (req, res) => {
 
 app.patch('/admin/templates/:slug', admin, async (req, res) => {
   const slug = String(req.params.slug || '').trim().toLowerCase();
-  const { archived, indicatorEnabled, watermarkEnabled, watermarkPosition } = req.body || {};
+  const { archived, indicatorEnabled } = req.body || {};
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(slug)
     || typeof archived !== 'boolean'
-    || typeof indicatorEnabled !== 'boolean'
-    || typeof watermarkEnabled !== 'boolean'
-    || !['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(watermarkPosition)) {
+    || typeof indicatorEnabled !== 'boolean') {
     return res.status(400).json({ error: 'Las opciones de la plantilla no son válidas' });
   }
 
@@ -1056,7 +1054,7 @@ app.patch('/admin/templates/:slug', admin, async (req, res) => {
     return res.json(await solicitarAdminOverlay(
       `/gateway/admin/templates/${encodeURIComponent(slug)}`,
       'PATCH',
-      { archived, indicatorEnabled, watermarkEnabled, watermarkPosition },
+      { archived, indicatorEnabled },
     ));
   } catch (error) {
     console.error(`[Plantillas] No se pudo actualizar ${slug}:`, error.message);

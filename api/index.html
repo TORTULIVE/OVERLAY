@@ -355,7 +355,7 @@
 
       <section class="panel" aria-labelledby="templatesTitle">
         <div class="panel-header">
-          <div><h2 class="panel-title" id="templatesTitle">Plantillas</h2><p class="panel-subtitle">Activa o desactiva plantillas y su marca de agua.</p></div>
+          <div><h2 class="panel-title" id="templatesTitle">Plantillas</h2><p class="panel-subtitle">Activa o desactiva plantillas.</p></div>
           <div class="panel-actions">
             <a class="button button-small" id="templateManagerLink" target="_blank" rel="noopener noreferrer" hidden>Subir y administrar archivos</a>
             <button class="button button-small" id="refreshTemplatesButton" type="button">Actualizar</button>
@@ -363,7 +363,7 @@
         </div>
         <div class="scroll-x">
           <table class="template-table">
-            <thead><tr><th>Plantilla</th><th>Estado</th><th>Marca de agua</th></tr></thead>
+            <thead><tr><th>Plantilla</th><th>Estado</th></tr></thead>
             <tbody id="templateRows"></tbody>
           </table>
         </div>
@@ -536,7 +536,6 @@
         <tr data-template="${esc(template.slug)}">
           <td class="user-name">${esc(plantillaLabel(template.slug))}</td>
           <td><button class="button button-small" type="button" data-template-action="archive">${template.archived ? 'Activar' : 'Desactivar'}</button></td>
-          <td><button class="button button-small" type="button" data-template-action="watermark">${template.watermarkEnabled ? 'Desactivar marca' : 'Activar marca'}</button></td>
         </tr>`).join('');
       $('emptyTemplates').classList.toggle('hidden', templates.length > 0);
       $('templateRows').classList.toggle('hidden', templates.length === 0);
@@ -805,18 +804,13 @@
       const template = templates.find((item) => item.slug === row?.dataset.template);
       if (!template) return;
       button.disabled = true;
-      const changeWatermark = button.dataset.templateAction === 'watermark';
       try {
         await api(`/admin/templates/${encodeURIComponent(template.slug)}`, 'PATCH', {
-          archived: changeWatermark ? template.archived : !template.archived,
+          archived: !template.archived,
           indicatorEnabled: template.indicatorEnabled,
-          watermarkEnabled: changeWatermark ? !template.watermarkEnabled : template.watermarkEnabled,
-          watermarkPosition: template.watermarkPosition,
         });
         await actualizarPlantillas();
-        avisar(changeWatermark
-          ? `Marca de agua ${template.watermarkEnabled ? 'desactivada' : 'activada'} para ${plantillaLabel(template.slug)}.`
-          : `Plantilla ${template.archived ? 'activada' : 'desactivada'}.`);
+        avisar(`Plantilla ${template.archived ? 'activada' : 'desactivada'}.`);
       } catch (error) {
         if (error.message !== 'unauthorized') avisar(`No se pudo actualizar: ${error.message}`, 'error');
       } finally {
