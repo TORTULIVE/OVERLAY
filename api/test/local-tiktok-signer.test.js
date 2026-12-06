@@ -45,6 +45,7 @@ test('adapts the local signer response to the connector format and stores msToke
     res.end(JSON.stringify({
       signedUrl,
       'User-Agent': 'TikTok test agent',
+      cookies: 'msToken=token-value; ttwid=ttwid-value',
       msToken: 'token-value',
     }));
   });
@@ -78,7 +79,10 @@ test('adapts the local signer response to the connector format and stores msToke
       tokens: { msToken: 'token-value' },
     },
   });
-  assert.deepEqual(cookies, [{ cookie: 'msToken=token-value', url: signedUrl }]);
+  assert.deepEqual(cookies, [{
+    cookie: 'msToken=token-value; ttwid=ttwid-value',
+    url: signedUrl,
+  }]);
 });
 
 test('fetches the initial webcast response through the connector web client', async () => {
@@ -159,6 +163,7 @@ test('accepts the connector HTTP URL and returns a securely signed TikTok URL', 
   assert.deepEqual(await response.json(), {
     signedUrl: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc&msToken=token-value',
     'User-Agent': 'TikTok test agent',
+    cookies: 'ttwid=xyz',
     msToken: 'token-value',
   });
   assert.equal(receivedUrl, sourceUrl.replace('http:', 'https:'));
