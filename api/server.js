@@ -4,17 +4,8 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const {
-  IsLiveRouteConfig,
-  RouteConfig,
-  RoomIdRouteConfig,
-  TikTokLiveConnection,
-} = require('tiktok-live-connector');
 const { createErrorReporter } = require('./error-reporter');
-const {
-  configureLocalSignerRoutes,
-  startLocalTikTokSigner,
-} = require('./local-tiktok-signer');
+const { startLiveConnection } = require('./tiklive-adapter');
 
 const {
   PORT = 80,
@@ -413,103 +404,61 @@ function emitir(user, type, data) {
   stats.set(user, st);
 }
 
-function identidadUsuario(data) {
-  const usuario = data.user || {};
-  const imagen = usuario.avatarThumb || usuario.avatarMedium || usuario.avatarLarge;
-  return {
-    userId: usuario.idStr || usuario.id || data.userId,
-    nickname: usuario.nickname || data.nickname,
-    uniqueId: usuario.displayId || usuario.uniqueId || data.uniqueId,
-    avatar: imagen?.urlList?.[0] || data.profilePictureUrl || null,
-  };
-}
-
 function conectar(user) {
   const s = sessions.get(user);
   if (!s || s.stopped) return;
   s.state = 'connecting';
   emitir(user, 'status', { live: false, state: s.state });
 
-  const conn = new TikTokLiveConnection(user, {
-    processInitialData: false,
-    enableExtendedGiftInfo: false,
-  });
-  s.conn = conn;
+  const activa = () => sessions.get(user) === s && !s.stopped;
 
   const reintentar = (ms = 30000, state = 'connecting') => {
+    if (!activa()) return;
     s.connected = false;
     s.state = state;
     emitir(user, 'status', { live: false, state });
-    if (s.stopped) return;
     clearTimeout(s.timer);
-    s.timer = setTimeout(() => conectar(user), ms);
+    s.timer = setTimeout(() => {
+      s.timer = null;
+      conectar(user);
+    }, ms);
   };
 
-  conn.on('chat', (d) =>
-    emitir(user, 'comment', {
-      ...identidadUsuario(d),
-      comment: d.comment,
-    }));
-
-  conn.on('gift', (d) => {
-    // Los regalos con racha (giftType 1) llegan repetidos; solo contar al terminar la racha
-    const cantidad = Number(d.repeatCount) || 1;
-    const giftType = d.gift?.type ?? d.giftDetails?.giftType ?? d.giftType;
-    if (giftType === 1 && !d.repeatEnd) return;
-    emitir(user, 'gift', {
-      ...identidadUsuario(d),
-      giftName: d.gift?.name || d.giftDetails?.giftName || d.giftName || `Regalo ${d.giftId}`,
-      giftId: d.giftId || d.gift?.id,
-      cantidad,
-      diamantes: (Number(d.gift?.diamondCount ?? d.giftDetails?.diamondCount ?? d.diamondCount) || 0) * cantidad,
-    });
-  });
-
-  conn.on('like', (d) =>
-    emitir(user, 'like', {
-      ...identidadUsuario(d),
-      likes: d.likeCount ?? d.count,
-      total: d.totalLikeCount ?? d.total,
-    }));
-  conn.on('follow', (d) =>
-    emitir(user, 'follow', {
-      ...identidadUsuario(d),
-    }));
-  conn.on('share', (d) =>
-    emitir(user, 'share', {
-      ...identidadUsuario(d),
-    }));
-  conn.on('member', (d) =>
-    emitir(user, 'join', {
-      ...identidadUsuario(d),
-    }));
-  conn.on('roomUser', (d) =>
-    emitir(user, 'viewers', { viewerCount: d.viewerCount ?? d.totalUser ?? d.total }));
-
-  conn.on('streamEnd', () => {
-    reintentar(60000);
-  });
-  conn.on('disconnected', () => {
-    reintentar(15000);
-  });
-  conn.on('error', (e) => {
-    console.error(`[${user}] error:`, e?.message || e);
-    errorReporter.report(e, { accion: 'tiktok_connection', usuario: user });
-  });
-
-  Promise.resolve()
-    .then(() => conn.connect())
-    .then((state) => {
+  s.conn = startLiveConnection(user, {
+    onConnected: ({ roomId }) => {
+      if (!activa()) return;
       s.connected = true;
       s.state = 'connected';
-      console.log(`[${user}] conectado a room ${state.roomId}`);
-      emitir(user, 'status', { live: true, state: s.state, roomId: state.roomId });
-    })
-    .catch((e) => {
-      console.log(`[${user}] no está en vivo o falló: ${e?.message || e}`);
-      errorReporter.report(e, { accion: 'tiktok_connect', usuario: user });
+      console.log(`[${user}] conectado a room ${roomId}`);
+      emitir(user, 'status', { live: true, state: s.state, roomId });
+    },
+    onEvent: ({ type, data }) => {
+      if (activa()) emitir(user, type, data);
+    },
+    onDisconnected: ({ reason, willReconnect, detail }) => {
+      if (!activa()) return;
+      if (willReconnect) {
+        s.connected = false;
+        s.state = 'connecting';
+        emitir(user, 'status', { live: false, state: s.state });
+        return;
+      }
+
+      if (reason === 'streamEnd') {
+        console.log(`[${user}] terminó la transmisión; se reintentará`);
+        reintentar(60000);
+      } else {
+        console.log(`[${user}] conexión cerrada (${reason}): ${detail || 'sin detalles'}`);
+        reintentar(reason === 'offline' ? 45000 : 15000, reason === 'offline' ? 'error' : 'connecting');
+      }
+    },
+    onError: (error) => {
+      if (!activa()) return;
+      console.log(`[${user}] no está en vivo o falló: ${error?.message || error}`);
+      errorReporter.report(error, { accion: 'tiktok_connect', usuario: user });
       reintentar(45000, 'error');
-    });
+    },
+  });
 }
 
 function iniciarSesion(user) {
@@ -535,10 +484,10 @@ function detenerSesion(user, expulsar = true) {
   if (!s) return;
   s.stopped = true;
   clearTimeout(s.timer);
-  try {
-    s.conn?.disconnect();
-  } catch (error) {
-    errorReporter.report(error, { accion: 'tiktok_disconnect', usuario: user });
+  if (s.conn) {
+    void s.conn.stop().catch((error) => {
+      errorReporter.report(error, { accion: 'tiktok_disconnect', usuario: user });
+    });
   }
   sessions.delete(user);
   if (expulsar) {
@@ -1139,13 +1088,6 @@ app.use((error, req, res, next) => {
 });
 
 async function iniciarServidor() {
-  const firmadorLocal = await startLocalTikTokSigner();
-  configureLocalSignerRoutes(
-    { RouteConfig, RoomIdRouteConfig, IsLiveRouteConfig },
-    firmadorLocal.host,
-  );
-  process.once('exit', firmadorLocal.stop);
-
   server.listen(PORT, HOST, async () => {
     console.log(`Servidor en puerto ${PORT}`);
     if (!GAS_API_URL) console.warn('Configura GAS_API_URL en .env para validar usuarios');
@@ -1161,7 +1103,7 @@ async function iniciarServidor() {
 }
 
 void iniciarServidor().catch((error) => {
-  console.error('[TikTok signer] No se pudo iniciar el firmador local:', error.message);
-  errorReporter.report(error, { accion: 'tiktok_signer_start' });
+  console.error('No se pudo iniciar la API:', error.message);
+  errorReporter.report(error, { accion: 'api_start' });
   process.exitCode = 1;
 });
