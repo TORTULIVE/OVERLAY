@@ -23,6 +23,13 @@ function isSecureTikTokUrl(value) {
   }
 }
 
+function getSecureTikTokUrl(value) {
+  if (!isTikTokUrl(value)) return null;
+  const url = new URL(value);
+  url.protocol = 'https:';
+  return url.toString();
+}
+
 function getCookie(cookieHeader, name) {
   const prefix = `${name}=`;
   const cookie = String(cookieHeader || '')
@@ -45,7 +52,8 @@ function createSignatureBridge(signerBaseUrl) {
     }
 
     const targetUrl = requestUrl.searchParams.get('url');
-    if (!isTikTokUrl(targetUrl)) {
+    const signingUrl = getSecureTikTokUrl(targetUrl);
+    if (!signingUrl) {
       return sendJson(res, 400, { error: 'invalid_tiktok_url' });
     }
 
@@ -53,21 +61,28 @@ function createSignatureBridge(signerBaseUrl) {
       const response = await fetch(new URL('/signature', signerBaseUrl), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: targetUrl }),
+        body: JSON.stringify({ url: signingUrl }),
         signal: AbortSignal.timeout(SIGNATURE_TIMEOUT_MS),
       });
       const result = await response.json();
       const data = result?.data;
       const signedUrl = data?.signed_url;
       const userAgent = data?.navigator?.user_agent;
-      const msToken = getCookie(data?.cookies, 'msToken');
+      const msToken = getCookie(data?.cookies, 'msToken')
+        || (isSecureTikTokUrl(signedUrl) ? new URL(signedUrl).searchParams.get('msToken') : null);
 
       if (!response.ok || result.status !== 'ok'
         || !isSecureTikTokUrl(signedUrl)
         || typeof userAgent !== 'string'
         || !userAgent
         || !msToken) {
-        throw new Error(result?.message || `El firmador respondió HTTP ${response.status} sin los datos requeridos`);
+        const missing = [
+          result.status !== 'ok' && 'status=ok',
+          !isSecureTikTokUrl(signedUrl) && 'signed_url HTTPS',
+          (typeof userAgent !== 'string' || !userAgent) && 'navigator.user_agent',
+          !msToken && 'msToken',
+        ].filter(Boolean);
+        throw new Error(result?.message || `El firmador respondió HTTP ${response.status}; faltan datos válidos: ${missing.join(', ')}`);
       }
 
       return sendJson(res, 200, {

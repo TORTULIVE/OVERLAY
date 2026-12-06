@@ -140,8 +140,8 @@ test('accepts the connector HTTP URL and returns a securely signed TikTok URL', 
     res.end(JSON.stringify({
       status: 'ok',
       data: {
-        signed_url: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
-        cookies: 'msToken=token-value',
+        signed_url: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc&msToken=token-value',
+        cookies: 'ttwid=xyz',
         navigator: { user_agent: 'TikTok test agent' },
       },
     }));
@@ -157,9 +157,9 @@ test('accepts the connector HTTP URL and returns a securely signed TikTok URL', 
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    signedUrl: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
+    signedUrl: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc&msToken=token-value',
     'User-Agent': 'TikTok test agent',
     msToken: 'token-value',
   });
-  assert.equal(receivedUrl, sourceUrl);
+  assert.equal(receivedUrl, sourceUrl.replace('http:', 'https:'));
 });
