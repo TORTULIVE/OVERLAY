@@ -63,7 +63,7 @@ test('adapts the local signer response to the connector format and stores msToke
       },
     },
   };
-  const sourceUrl = 'https://webcast.tiktok.com/webcast/im/fetch/?room_id=123';
+  const sourceUrl = 'http://webcast.tiktok.com/webcast/im/fetch/?room_id=123';
 
   const result = await routeConfig.fetchWebcastSignatureFromProvider({
     url: sourceUrl,
@@ -128,4 +128,38 @@ test('rejects non-TikTok targets before forwarding them to the signer', async ()
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: 'invalid_tiktok_url' });
   assert.equal(signerCalled, false);
+});
+
+test('accepts the connector HTTP URL and returns a securely signed TikTok URL', async () => {
+  let receivedUrl;
+  const signer = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    receivedUrl = JSON.parse(body).url;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      status: 'ok',
+      data: {
+        signed_url: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
+        cookies: 'msToken=token-value',
+        navigator: { user_agent: 'TikTok test agent' },
+      },
+    }));
+  });
+  const signerPort = await listen(signer);
+  const bridge = createSignatureBridge(`http://127.0.0.1:${signerPort}`);
+  const bridgePort = await listen(bridge);
+  const sourceUrl = 'http://webcast.tiktok.com/webcast/im/fetch/?room_id=123';
+
+  const response = await fetch(
+    `http://127.0.0.1:${bridgePort}/webcast/sign_url?url=${encodeURIComponent(sourceUrl)}`,
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    signedUrl: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
+    'User-Agent': 'TikTok test agent',
+    msToken: 'token-value',
+  });
+  assert.equal(receivedUrl, sourceUrl);
 });

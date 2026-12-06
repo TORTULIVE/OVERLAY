@@ -8,8 +8,16 @@ const SIGNER_START_TIMEOUT_MS = 120000;
 function isTikTokUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:'
+    return (url.protocol === 'https:' || url.protocol === 'http:')
       && (url.hostname === 'tiktok.com' || url.hostname.endsWith('.tiktok.com'));
+  } catch {
+    return false;
+  }
+}
+
+function isSecureTikTokUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:' && isTikTokUrl(value);
   } catch {
     return false;
   }
@@ -55,7 +63,7 @@ function createSignatureBridge(signerBaseUrl) {
       const msToken = getCookie(data?.cookies, 'msToken');
 
       if (!response.ok || result.status !== 'ok'
-        || !isTikTokUrl(signedUrl)
+        || !isSecureTikTokUrl(signedUrl)
         || typeof userAgent !== 'string'
         || !userAgent
         || !msToken) {
@@ -125,11 +133,11 @@ function configureLocalSignerRoutes({ RouteConfig, RoomIdRouteConfig, IsLiveRout
     const signedUserAgent = signature?.['User-Agent'] || userAgent;
     const msToken = signature?.msToken;
 
-    if (!response.ok || !isTikTokUrl(signedUrl)
+    if (!response.ok || !isSecureTikTokUrl(signedUrl)
       || typeof signedUserAgent !== 'string'
       || !signedUserAgent
       || !msToken) {
-      throw new Error(signature?.message || `El firmador local respondió HTTP ${response.status} sin los datos requeridos`);
+      throw new Error(signature?.message || signature?.error || `El firmador local respondió HTTP ${response.status} sin los datos requeridos`);
     }
 
     await webClient.cookieJar.setCookie(`msToken=${msToken}`, signedUrl);
