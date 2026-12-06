@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-test('makes the connection indicator link back to the selector with the current user', () => {
+test('shows a non-clickable connection indicator with the current user', () => {
   const bodyChildren = [];
   const elements = [];
   const createElement = (tagName) => {
@@ -41,9 +41,9 @@ test('makes the connection indicator link back to the selector with the current 
   });
 
   const indicator = bodyChildren[0];
-  assert.equal(indicator.tagName, 'a');
-  assert.equal(indicator.href, '/?user=mystreamer');
+  assert.equal(indicator.tagName, 'div');
+  assert.equal('href' in indicator, false);
   assert.equal(indicator.attributes['aria-live'], 'polite');
-  assert.match(indicator.attributes['aria-label'], /Volver al selector/);
-  assert.match(elements.find((element) => element.tagName === 'style').textContent, /pointer-events: auto/);
+  assert.match(indicator.attributes['aria-label'], /Conectado: @mystreamer/);
+  assert.match(elements.find((element) => element.tagName === 'style').textContent, /pointer-events: none/);
 });
