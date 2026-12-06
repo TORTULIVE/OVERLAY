@@ -22,7 +22,8 @@ Documentacion tecnica:
 ## Requisitos
 
 - Windows
-- Node.js 18 o posterior
+- Node.js 22.12 o posterior
+- Chromium para el firmador local de TikTok LIVE (se instala automáticamente en Docker)
 - Un proyecto Google Apps Script conectado a Google Sheets
 - Permisos de red para las cuentas de TikTok LIVE
 
@@ -73,6 +74,7 @@ OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 | `EVOLUTION_INSTANCE` | En `api\.env`, instancia de Evolution que enviará los códigos |
 | `ADMIN_KEY` | En `api\.env`, clave obligatoria del panel y las rutas administrativas |
 | `SYNC_MS` | En `api\.env`, milisegundos entre revalidaciones automaticas; predeterminado `60000` |
+| `TIKTOK_SIGNER_PORT` | En `api\.env`, puerto interno del firmador local; predeterminado `8081` |
 
 No incluyas secretos en el repositorio, páginas públicas ni URLs. Las claves administrativas solo deben ingresarlas los administradores y enviarse por HTTPS. Solo la API accede a GAS y Evolution; el overlay usa `API_URL` y se autentica ante la API con `OVERLAY_GATEWAY_KEY`, que debe coincidir en ambos servicios. `OVERLAY_ADMIN_KEY` protege la administración de plantillas. GAS debe tener el mismo `GAS_API_KEY` que la API en la propiedad de script `API_KEY`.
 Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la disponibilidad de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
@@ -126,7 +128,7 @@ Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `a
 
 Desde esa ruta puedes subir un ZIP, publicar, archivar/restaurar o eliminar plantillas, y configurar por plantilla el indicador de conexión y la marca enlazada `tortu.live`. El indicador usa verde para conexión LIVE, amarillo para conectar/reintentar y rojo para fallos; la posición de la marca se puede elegir entre las cuatro esquinas. Un ZIP debe incluir `index.html` en la raíz o dentro de una única carpeta raíz. El primer volumen se inicializa con las plantillas incluidas en la imagen; las subidas posteriores quedan en el volumen y no requieren redeplegar.
 
-La API es un servicio separado y también debe desplegarse:
+La API es un servicio separado y también debe desplegarse. Incluye el conector y el firmador local de código abierto; ya no depende del firmador de EulerStream ni necesita una API key de ese servicio. El firmador usa Chromium, por lo que la imagen Docker lo instala automáticamente y consume más memoria/CPU que antes. TikTok puede seguir aplicando límites propios de acceso.
 
 1. Crea otro servicio **App** desde el mismo repositorio, esta vez con `api` como directorio raíz. EasyPanel usará `api/Dockerfile`.
 2. Expón el puerto interno `8080` y asigna un dominio HTTPS para el panel.

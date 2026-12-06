@@ -4,8 +4,9 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { TikTokLiveConnection } = require('tiktok-live-connector');
+const { WebcastPushConnection, signatureProvider } = require('tiktok-live-connector');
 const { createErrorReporter } = require('./error-reporter');
+const { startLocalTikTokSigner } = require('./local-tiktok-signer');
 
 const {
   PORT = 80,
@@ -421,10 +422,9 @@ function conectar(user) {
   s.state = 'connecting';
   emitir(user, 'status', { live: false, state: s.state });
 
-  const conn = new TikTokLiveConnection(user, {
+  const conn = new WebcastPushConnection(user, {
     processInitialData: false,
     enableExtendedGiftInfo: false,
-    // sessionId: process.env.TIKTOK_SESSION_ID, // ayuda con límites
   });
   s.conn = conn;
 
@@ -1130,15 +1130,26 @@ app.use((error, req, res, next) => {
   return res.status(500).json({ error: 'internal_error' });
 });
 
-server.listen(PORT, HOST, async () => {
-  console.log(`Servidor en puerto ${PORT}`);
-  if (!GAS_API_URL) console.warn('Configura GAS_API_URL en .env para validar usuarios');
-  if (!GAS_API_KEY) console.warn('Configura GAS_API_KEY en .env para validar usuarios');
-  if (GAS_API_URL && GAS_API_KEY) {
-    void inicializarHojasGAS().catch((error) => {
-      console.error('[GAS] No se pudieron verificar/inicializar las hojas:', error.message);
-      errorReporter.report(error, { accion: 'inicializar_hojas' });
-    });
-  }
-  setInterval(sincronizar, Number(SYNC_MS));
+async function iniciarServidor() {
+  const detenerFirmadorLocal = await startLocalTikTokSigner(signatureProvider);
+  process.once('exit', detenerFirmadorLocal);
+
+  server.listen(PORT, HOST, async () => {
+    console.log(`Servidor en puerto ${PORT}`);
+    if (!GAS_API_URL) console.warn('Configura GAS_API_URL en .env para validar usuarios');
+    if (!GAS_API_KEY) console.warn('Configura GAS_API_KEY en .env para validar usuarios');
+    if (GAS_API_URL && GAS_API_KEY) {
+      void inicializarHojasGAS().catch((error) => {
+        console.error('[GAS] No se pudieron verificar/inicializar las hojas:', error.message);
+        errorReporter.report(error, { accion: 'inicializar_hojas' });
+      });
+    }
+    setInterval(sincronizar, Number(SYNC_MS));
+  });
+}
+
+void iniciarServidor().catch((error) => {
+  console.error('[TikTok signer] No se pudo iniciar el firmador local:', error.message);
+  errorReporter.report(error, { accion: 'tiktok_signer_start' });
+  process.exitCode = 1;
 });
