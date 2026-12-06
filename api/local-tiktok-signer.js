@@ -112,12 +112,48 @@ function listen(server) {
   });
 }
 
-function configureSignatureProvider(signatureProvider, bridgePort) {
-  signatureProvider.config.signProviderHost = `http://127.0.0.1:${bridgePort}/`;
-  signatureProvider.config.signProviderFallbackHosts = [];
+function configureLocalSignerRoutes({ RouteConfig, RoomIdRouteConfig, IsLiveRouteConfig }, signerHost) {
+  RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = true;
+  IsLiveRouteConfig.skipFetchRoomIdFromEulerRoute = true;
+
+  RouteConfig.fetchWebcastSignatureFromProvider = async ({ url, userAgent, webClient }) => {
+    const endpoint = new URL('/webcast/sign_url', signerHost);
+    endpoint.searchParams.set('url', String(url));
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(SIGNATURE_TIMEOUT_MS) });
+    const signature = await response.json();
+    const signedUrl = signature?.signedUrl;
+    const signedUserAgent = signature?.['User-Agent'] || userAgent;
+    const msToken = signature?.msToken;
+
+    if (!response.ok || !isTikTokUrl(signedUrl)
+      || typeof signedUserAgent !== 'string'
+      || !signedUserAgent
+      || !msToken) {
+      throw new Error(signature?.message || `El firmador local respondió HTTP ${response.status} sin los datos requeridos`);
+    }
+
+    await webClient.cookieJar.setCookie(`msToken=${msToken}`, signedUrl);
+    return {
+      response: {
+        signedUrl,
+        userAgent: signedUserAgent,
+        tokens: { msToken },
+      },
+    };
+  };
+
+  RouteConfig.fetchSignedWebSocketFromProvider = async ({ webClient, roomId, cursor }) => {
+    const fetchResult = await webClient.getDeserializedObjectFromWebcastApi(
+      'im/fetch/',
+      { room_id: roomId, cursor: cursor || '' },
+      'WebcastResponse',
+      true,
+    );
+    return { fetchResult, fetchResultCookieHeader: '' };
+  };
 }
 
-async function startLocalTikTokSigner(signatureProvider, env = process.env) {
+async function startLocalTikTokSigner(env = process.env) {
   const port = Number(env.TIKTOK_SIGNER_PORT || 8081);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('TIKTOK_SIGNER_PORT debe ser un puerto válido');
@@ -139,24 +175,27 @@ async function startLocalTikTokSigner(signatureProvider, env = process.env) {
   try {
     await waitForSigner(child, port, () => spawnError);
     const bridgePort = await listen(bridge);
-    configureSignatureProvider(signatureProvider, bridgePort);
+    const host = `http://127.0.0.1:${bridgePort}`;
+
+    let stopped = false;
+    return {
+      host,
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        if (bridge.listening) bridge.close();
+        if (child.exitCode === null && !child.killed) child.kill('SIGTERM');
+      },
+    };
   } catch (error) {
     if (bridge.listening) bridge.close();
     if (child.exitCode === null) child.kill('SIGTERM');
     throw error;
   }
-
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    if (bridge.listening) bridge.close();
-    if (child.exitCode === null && !child.killed) child.kill('SIGTERM');
-  };
 }
 
 module.exports = {
-  configureSignatureProvider,
+  configureLocalSignerRoutes,
   createSignatureBridge,
   startLocalTikTokSigner,
 };

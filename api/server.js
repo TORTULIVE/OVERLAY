@@ -4,9 +4,17 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { WebcastPushConnection, signatureProvider } = require('tiktok-live-connector');
+const {
+  IsLiveRouteConfig,
+  RouteConfig,
+  RoomIdRouteConfig,
+  TikTokLiveConnection,
+} = require('tiktok-live-connector');
 const { createErrorReporter } = require('./error-reporter');
-const { startLocalTikTokSigner } = require('./local-tiktok-signer');
+const {
+  configureLocalSignerRoutes,
+  startLocalTikTokSigner,
+} = require('./local-tiktok-signer');
 
 const {
   PORT = 80,
@@ -422,7 +430,7 @@ function conectar(user) {
   s.state = 'connecting';
   emitir(user, 'status', { live: false, state: s.state });
 
-  const conn = new WebcastPushConnection(user, {
+  const conn = new TikTokLiveConnection(user, {
     processInitialData: false,
     enableExtendedGiftInfo: false,
   });
@@ -1131,8 +1139,12 @@ app.use((error, req, res, next) => {
 });
 
 async function iniciarServidor() {
-  const detenerFirmadorLocal = await startLocalTikTokSigner(signatureProvider);
-  process.once('exit', detenerFirmadorLocal);
+  const firmadorLocal = await startLocalTikTokSigner();
+  configureLocalSignerRoutes(
+    { RouteConfig, RoomIdRouteConfig, IsLiveRouteConfig },
+    firmadorLocal.host,
+  );
+  process.once('exit', firmadorLocal.stop);
 
   server.listen(PORT, HOST, async () => {
     console.log(`Servidor en puerto ${PORT}`);

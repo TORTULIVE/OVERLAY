@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { after, test } = require('node:test');
 const {
-  configureSignatureProvider,
+  configureLocalSignerRoutes,
   createSignatureBridge,
 } = require('../local-tiktok-signer');
 
@@ -21,52 +21,95 @@ after(async () => {
   await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
 });
 
-test('configures only the local signer and removes external fallbacks', () => {
-  const signatureProvider = {
-    config: {
-      signProviderFallbackHosts: ['https://paid.example/'],
-    },
-  };
-  configureSignatureProvider(signatureProvider, 54321);
+test('configures local signing and disables Euler route fallbacks', () => {
+  const routeConfig = {};
+  const roomIdRouteConfig = {};
+  const isLiveRouteConfig = {};
 
-  assert.equal(signatureProvider.config.signProviderHost, 'http://127.0.0.1:54321/');
-  assert.deepEqual(signatureProvider.config.signProviderFallbackHosts, []);
+  configureLocalSignerRoutes({
+    RouteConfig: routeConfig,
+    RoomIdRouteConfig: roomIdRouteConfig,
+    IsLiveRouteConfig: isLiveRouteConfig,
+  }, 'http://127.0.0.1:54321');
+
+  assert.equal(typeof routeConfig.fetchWebcastSignatureFromProvider, 'function');
+  assert.equal(typeof routeConfig.fetchSignedWebSocketFromProvider, 'function');
+  assert.equal(roomIdRouteConfig.skipFetchRoomIdFromEulerRoute, true);
+  assert.equal(isLiveRouteConfig.skipFetchRoomIdFromEulerRoute, true);
 });
 
-test('adapts the local signer response to the connector format', async () => {
-  let receivedUrl;
-  const signer = http.createServer(async (req, res) => {
-    const body = await new Promise((resolve) => {
-      let data = '';
-      req.on('data', (chunk) => { data += chunk; });
-      req.on('end', () => resolve(data));
-    });
-    receivedUrl = JSON.parse(body).url;
+test('adapts the local signer response to the connector format and stores msToken', async () => {
+  const signedUrl = 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc';
+  const signer = http.createServer((_req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      status: 'ok',
-      data: {
-        signed_url: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
-        cookies: 'ttwid=xyz; msToken=token-value',
-        navigator: { user_agent: 'TikTok test agent' },
-      },
+      signedUrl,
+      'User-Agent': 'TikTok test agent',
+      msToken: 'token-value',
     }));
   });
   const signerPort = await listen(signer);
-  const bridge = createSignatureBridge(`http://127.0.0.1:${signerPort}`);
-  const bridgePort = await listen(bridge);
+  const routeConfig = {};
+  configureLocalSignerRoutes({
+    RouteConfig: routeConfig,
+    RoomIdRouteConfig: {},
+    IsLiveRouteConfig: {},
+  }, `http://127.0.0.1:${signerPort}`);
+  const cookies = [];
+  const webClient = {
+    cookieJar: {
+      async setCookie(cookie, url) {
+        cookies.push({ cookie, url });
+      },
+    },
+  };
   const sourceUrl = 'https://webcast.tiktok.com/webcast/im/fetch/?room_id=123';
 
-  const response = await fetch(
-    `http://127.0.0.1:${bridgePort}/webcast/sign_url?url=${encodeURIComponent(sourceUrl)}`,
-  );
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    signedUrl: 'https://webcast.tiktok.com/webcast/im/fetch/?X-Bogus=abc',
-    'User-Agent': 'TikTok test agent',
-    msToken: 'token-value',
+  const result = await routeConfig.fetchWebcastSignatureFromProvider({
+    url: sourceUrl,
+    userAgent: 'Fallback agent',
+    webClient,
   });
-  assert.equal(receivedUrl, sourceUrl);
+
+  assert.deepEqual(result, {
+    response: {
+      signedUrl,
+      userAgent: 'TikTok test agent',
+      tokens: { msToken: 'token-value' },
+    },
+  });
+  assert.deepEqual(cookies, [{ cookie: 'msToken=token-value', url: signedUrl }]);
+});
+
+test('fetches the initial webcast response through the connector web client', async () => {
+  const routeConfig = {};
+  configureLocalSignerRoutes({
+    RouteConfig: routeConfig,
+    RoomIdRouteConfig: {},
+    IsLiveRouteConfig: {},
+  }, 'http://127.0.0.1:54321');
+  const fetchResult = { cursor: 'next-cursor' };
+  const calls = [];
+  const webClient = {
+    async getDeserializedObjectFromWebcastApi(...args) {
+      calls.push(args);
+      return fetchResult;
+    },
+  };
+
+  const result = await routeConfig.fetchSignedWebSocketFromProvider({
+    webClient,
+    roomId: '12345',
+    cursor: 'previous-cursor',
+  });
+
+  assert.deepEqual(calls, [[
+    'im/fetch/',
+    { room_id: '12345', cursor: 'previous-cursor' },
+    'WebcastResponse',
+    true,
+  ]]);
+  assert.deepEqual(result, { fetchResult, fetchResultCookieHeader: '' });
 });
 
 test('rejects non-TikTok targets before forwarding them to the signer', async () => {
