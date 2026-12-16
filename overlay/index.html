@@ -390,9 +390,18 @@ function setVoiceControlsDisabled(disabled) {
 function renderVoicePreferences() {
   if (!voicePreferences) return;
   const active = voicePreferences.activeVoice;
-  const selectedVoice = voicePreferences[`voice${active}`];
-  $('voiceActive').textContent = `Voz activa: Voz ${active} · ${selectedVoice}`;
-  $('changeVoice').textContent = `Cambiar a Voz ${active === 1 ? 2 : 1}`;
+  if (active === 0) {
+    $('voiceActive').textContent = 'Voz desactivada';
+    $('changeVoice').textContent = 'Activar Voz 1';
+  } else if (active === 1) {
+    const selectedVoice = voicePreferences.voice1;
+    $('voiceActive').textContent = `Voz activa: Voz 1 · ${selectedVoice}`;
+    $('changeVoice').textContent = 'Cambiar a Voz 2';
+  } else {
+    const selectedVoice = voicePreferences.voice2;
+    $('voiceActive').textContent = `Voz activa: Voz 2 · ${selectedVoice}`;
+    $('changeVoice').textContent = 'Silenciar voz';
+  }
 }
 function populateVoiceSelect(id, voices, selected) {
   const select = $(id);
@@ -422,7 +431,7 @@ async function loadVoicePreferences(user) {
   if (!Array.isArray(status.voices) || !status.voices.length
     || !status.voices.includes(preferences.voice1)
     || !status.voices.includes(preferences.voice2)
-    || ![1, 2].includes(preferences.activeVoice)) {
+    || ![0, 1, 2].includes(preferences.activeVoice)) {
     throw new Error('La configuración de voces no es válida.');
   }
   availableVoices = status.voices;
@@ -733,9 +742,14 @@ $('voiceTwo').addEventListener('change', () => {
 });
 $('changeVoice').addEventListener('click', () => {
   if (voicePreferences) {
+    const nextActiveVoice = voicePreferences.activeVoice === 0
+      ? 1
+      : voicePreferences.activeVoice === 1
+        ? 2
+        : 0;
     saveVoicePreferences({
       ...voicePreferences,
-      activeVoice: voicePreferences.activeVoice === 1 ? 2 : 1,
+      activeVoice: nextActiveVoice,
     });
   }
 });

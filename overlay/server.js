@@ -421,7 +421,7 @@ app.put('/voice/preferences', async (req, res) => {
   const username = normalizarUsuarioVoz(req.body?.username);
   const { voice1, voice2, activeVoice } = req.body || {};
   if (!username || !spanishVoices.includes(voice1) || !spanishVoices.includes(voice2)
-    || ![1, 2].includes(activeVoice)) {
+    || ![0, 1, 2].includes(activeVoice)) {
     return res.status(400).json({ error: 'Las preferencias de voz no son válidas.' });
   }
 
@@ -467,6 +467,9 @@ app.post('/voice/tts', async (req, res) => {
     return res.status(400).json({ error: 'Usuario, texto o voz inválidos.' });
   }
   const preferences = getVoicePreferences(username, spanishVoices, LOCAL_TTS_VOICE);
+  if (req.body.voice === undefined && preferences.activeVoice === 0) {
+    return res.status(409).json({ error: 'La lectura de voz está desactivada.' });
+  }
   const voice = req.body.voice === undefined
     ? preferences[`voice${preferences.activeVoice}`]
     : req.body.voice;

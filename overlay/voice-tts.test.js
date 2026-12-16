@@ -136,6 +136,41 @@ test('overlay server generates voice locally and validates overlay users', async
     ));
     assert.equal(savedPreferences.test_user.activeVoice, 2);
 
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/preferences`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'test_user',
+        voice1: 'piper-es',
+        voice2: 'piper-mx-ald',
+        activeVoice: 0,
+      }),
+    });
+    assert.equal(response.status, 200);
+
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'test_user',
+        text: 'No debe reproducirse',
+      }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error, 'La lectura de voz está desactivada.');
+
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/preferences`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'test_user',
+        voice1: 'piper-es',
+        voice2: 'piper-mx-ald',
+        activeVoice: 2,
+      }),
+    });
+    assert.equal(response.status, 200);
+
     response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

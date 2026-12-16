@@ -24,7 +24,9 @@ function getVoicePreferences(username, voices, defaultVoice) {
   return {
     voice1: voices.includes(saved?.voice1) ? saved.voice1 : defaultVoice,
     voice2: voices.includes(saved?.voice2) ? saved.voice2 : alternateVoice,
-    activeVoice: saved?.activeVoice === 2 ? 2 : 1,
+    activeVoice: [0, 1, 2].includes(saved?.activeVoice)
+      ? saved.activeVoice
+      : 1,
   };
 }
 

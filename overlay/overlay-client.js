@@ -36,8 +36,21 @@
     const queue = [];
     let processing = false;
     let disconnected = false;
+    let voiceEnabled = true;
+
+    const preferencesLoaded = fetch(`/voice/preferences?username=${encodeURIComponent(username)}`, { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((preferences) => {
+        if (preferences && preferences.activeVoice === 0) {
+          voiceEnabled = false;
+          queue.length = 0;
+        }
+      })
+      .catch(() => {});
 
     async function synthesizeAndPlay(text) {
+      await preferencesLoaded;
+      if (!voiceEnabled) return;
       const response = await fetch('/voice/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

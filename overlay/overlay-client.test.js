@@ -65,6 +65,9 @@ test('shared OverlayClient sends comments and gifts to Piper using the active vo
     console: { error() {}, info() {}, warn() {} },
     fetch: async (url, options) => {
       if (url === '/resolve') return { ok: true, json: async () => ({}) };
+      if (url === '/voice/preferences?username=prueba_live') {
+        return { ok: true, json: async () => ({ activeVoice: 1 }) };
+      }
       if (url === '/voice/tts') {
         voiceRequests.push({ url, options });
         return { ok: true, blob: async () => Buffer.from('wav') };
