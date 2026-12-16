@@ -2,9 +2,21 @@ FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     OVERLAY_PORT=8080 \
-    OVERLAYS_DIR=/data/overlays
+    OVERLAYS_DIR=/data/overlays \
+    PIPER_BIN=/opt/piper/bin/piper \
+    VOICE_MODELS_DIR=/app/voices \
+    LOCAL_TTS_VOICE=piper-es
 
 WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      espeak-ng \
+      python3 \
+      python3-venv \
+    && python3 -m venv /opt/piper \
+    && /opt/piper/bin/pip install --no-cache-dir piper-tts==1.9.2 \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
 RUN npm ci --omit=dev

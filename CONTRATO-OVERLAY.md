@@ -21,6 +21,10 @@ Las rutas principales son:
 | `POST /register/request-code` | Reenvía los datos de registro a la API; devuelve el desafío OTP o el alta de respaldo |
 | `POST /register/confirm` | Reenvía a la API la confirmación del desafío OTP |
 | `POST /resolve` | Valida un usuario y devuelve su fecha de vencimiento |
+| `GET /voice/status` | Devuelve las voces locales disponibles |
+| `GET /voice/preferences?username=USUARIO` | Consulta las dos voces y la voz activa del usuario |
+| `PUT /voice/preferences` | Guarda las dos voces y la selección activa del usuario |
+| `POST /voice/tts` | Valida al usuario y genera audio WAV localmente |
 | `Socket.IO /` | Valida el usuario y retransmite sus eventos desde la API |
 | `GET /manifest.webmanifest` | Manifiesto PWA |
 | `GET /service-worker.js` | Service worker |
@@ -176,6 +180,94 @@ const connection = window.OverlayClient.connect({
 El servidor de overlays valida el usuario mediante la API y, si está activo, conecta a la API desde el servidor usando `OVERLAY_GATEWAY_KEY`. La API crea y administra la sala Socket.IO del usuario normalizado; el overlay no crea salas, solo recibe los eventos de esa sala y los retransmite a la plantilla. La clave y la URL de la API nunca llegan al navegador. `connection.disconnect()` cierra la conexión.
 
 El overlay muestra los eventos en una lista limitada a los ultimos 100 elementos y mantiene un detalle JSON de cada evento.
+
+## Sintesis de voz para plantillas
+
+El servidor del overlay ofrece síntesis de voz a las plantillas mediante estas rutas. La plantilla no necesita conocer el motor interno ni conectarse a otro servicio.
+
+La plantilla llama a estas rutas del mismo dominio:
+
+| Método y ruta del overlay | Función |
+|---|---|
+| `GET /voice/status` | Consulta las voces disponibles y la voz predeterminada |
+| `GET /voice/preferences?username=USUARIO` | Consulta las dos voces y cuál está activa para el usuario |
+| `PUT /voice/preferences` | Guarda las voces 1 y 2 y alterna cuál está activa |
+| `POST /voice/tts` | Valida al usuario y devuelve el audio WAV |
+
+Las preferencias usan los identificadores de voz y el número de la voz activa:
+
+```json
+{
+  "username": "prueba_live",
+  "voice1": "piper-es",
+  "voice2": "piper-mx-ald",
+  "activeVoice": 2
+}
+```
+
+`GET /voice/status` devuelve el identificador predeterminado en `voice` y las voces seleccionables en `voices`:
+
+```json
+{
+  "status": "ok",
+  "engine": "Piper / espeak-ng",
+  "voice": "piper-es",
+  "voices": [
+    "piper-es",
+    "piper-mx-ald",
+    "piper-mx-claude",
+    "piper-ar-daniela",
+    "es",
+    "es-419"
+  ]
+}
+```
+
+En la página principal, el usuario elige un modelo para Voz 1 y otro para Voz 2. **Cambiar** alterna la voz activa; **Escuchar** reproduce una prueba. La selección se guarda por usuario y se aplica a sus plantillas en OBS. Los valores son identificadores técnicos, no nombres descriptivos.
+
+`POST /voice/tts` recibe el usuario y una frase libre en `text`. Si omite `voice`, el servidor usa la voz activa guardada; si se incluye, ese modelo se usa solo para esa solicitud, como en la prueba de la página principal:
+
+```json
+{
+  "username": "prueba_live",
+  "text": "¡María envió 2 rosas!"
+}
+```
+
+El overlay valida `username` con la API principal antes de leer o guardar preferencias y generar el audio. Si aún no se configuraron preferencias, Voz 1 usa `LOCAL_TTS_VOICE` (por defecto `piper-es`) y Voz 2 usa otra voz disponible. En caso de éxito, responde con audio WAV (`Content-Type: audio/wav`); los errores devuelven JSON con `error`.
+
+Ejemplo de plantilla que pronuncia los regalos usando la voz activa configurada en la página principal:
+
+```js
+const username = new URLSearchParams(location.search).get("user");
+
+async function speak(text) {
+  const response = await fetch("/voice/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      username,
+      text,
+    }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "No se pudo generar el audio");
+  }
+  const audioUrl = URL.createObjectURL(await response.blob());
+  const player = new Audio(audioUrl);
+  player.addEventListener("ended", () => URL.revokeObjectURL(audioUrl), { once: true });
+  await player.play();
+}
+
+// Dentro de onEvent, por ejemplo:
+// if (event.type === "gift") {
+//   const { nickname, giftName, cantidad } = event.data;
+//   speak(`${nickname || event.user} envió ${cantidad || 1} ${giftName || "un regalo"}.`);
+// }
+```
+
+El texto de `text` es una frase libre, no un objeto de evento ni SSML. Comprueba que los campos del evento existan y usa `textContent` para mostrarlos. El navegador reproduce el WAV; en móviles puede requerirse un primer toque. La plantilla no recibe secretos: el servidor del overlay usa su `OVERLAY_GATEWAY_KEY` únicamente para validar al usuario con la API principal.
 
 ## Evento recibido
 

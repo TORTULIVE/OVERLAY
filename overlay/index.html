@@ -57,6 +57,12 @@ form,section{display:flex;flex:1;flex-direction:column;gap:18px}
 .chip{align-self:flex-start;padding:6px 12px;border-radius:99px;background:#16291f;color:var(--ok);font-size:14px;font-weight:600}
 .chip.warn{background:#2f2417;color:#ffb454}
 #templates{display:grid;gap:12px}
+.voice-settings{display:grid;gap:12px;padding:16px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.voice-settings h2{margin:0;font-size:18px}
+.voice-selects,.voice-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.voice-select{width:100%;min-height:48px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit}
+.voice-actions .btn{min-height:48px;padding:0 10px;font-size:15px}
+.voice-player{width:100%}
 .tpl{display:flex;align-items:center;gap:14px;min-height:78px;padding:14px 16px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel);color:inherit;text-decoration:none}
 .tpl:active{border-color:var(--cyan)}
 .tpl b{font-size:18px}.tpl .ic{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:#212838;font-size:22px}
@@ -146,6 +152,21 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
   <section id="vAccount" hidden>
     <p class="chip" id="chip"></p>
+    <div class="voice-settings" id="voiceSettings">
+      <h2>Voces para tu LIVE</h2>
+      <p class="help">Elige dos voces. «Cambiar» alterna la voz de los eventos y «Escuchar» prueba la activa.</p>
+      <div class="voice-selects">
+        <div class="field"><label for="voiceOne">Voz 1</label><select class="voice-select" id="voiceOne" disabled></select></div>
+        <div class="field"><label for="voiceTwo">Voz 2</label><select class="voice-select" id="voiceTwo" disabled></select></div>
+      </div>
+      <p class="hint" id="voiceActive" aria-live="polite">Cargando voces…</p>
+      <div class="voice-actions">
+        <button class="btn ghost" id="changeVoice" type="button" disabled>Cambiar</button>
+        <button class="btn pink" id="listenVoice" type="button" disabled>Escuchar</button>
+      </div>
+      <audio class="voice-player" id="voicePlayer" controls hidden></audio>
+      <p class="hint" id="voiceMsg" role="status" aria-live="polite">Cargando modelos de voz…</p>
+    </div>
     <nav id="templates" aria-label="Plantillas disponibles"></nav>
     <div class="foot">
       <a class="btn wa" id="waLink" target="_blank" rel="noopener">Escribir por WhatsApp</a>
@@ -336,6 +357,7 @@ function expired(user) {
   feedback(user);
   show('vAccount');
   head('Tu prueba venció', 'Escríbenos para ampliar el plazo y seguir usando el overlay.');
+  $('voiceSettings').hidden = true;
   $('chip').hidden = true; $('install').hidden = true;
   $('templates').replaceChildren();
   $('waLink').textContent = 'Pedir ampliación por WhatsApp';
@@ -344,6 +366,141 @@ function expired(user) {
 const icons = { 'carrera-pais-1': '🏁', iglesia: '⛪', casamiento: '💍', asmr: '🎧' };
 const names = { 'carrera-pais-1': 'Carrera de países', iglesia: 'Iglesia', casamiento: 'Casamiento', asmr: 'ASMR' };
 const nameOf = (s) => names[s] || s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+let voiceUser = '';
+let voicePreferences = null;
+let voicePreview = null;
+let availableVoices = [];
+
+function setVoiceControlsDisabled(disabled) {
+  ['voiceOne', 'voiceTwo', 'changeVoice', 'listenVoice'].forEach((id) => {
+    $(id).disabled = disabled;
+  });
+}
+function renderVoicePreferences() {
+  if (!voicePreferences) return;
+  const active = voicePreferences.activeVoice;
+  const selectedVoice = voicePreferences[`voice${active}`];
+  $('voiceActive').textContent = `Voz activa: Voz ${active} · ${selectedVoice}`;
+  $('changeVoice').textContent = `Cambiar a Voz ${active === 1 ? 2 : 1}`;
+  $('listenVoice').textContent = `Escuchar Voz ${active}`;
+}
+function populateVoiceSelect(id, voices, selected) {
+  const select = $(id);
+  select.replaceChildren(...voices.map((voice) => {
+    const option = document.createElement('option');
+    option.value = voice;
+    option.textContent = voice;
+    return option;
+  }));
+  select.value = selected;
+}
+async function loadVoicePreferences(user) {
+  voiceUser = user;
+  voicePreferences = null;
+  setVoiceControlsDisabled(true);
+  $('voiceMsg').classList.remove('err');
+  $('voiceMsg').textContent = 'Cargando modelos de voz…';
+  const [statusResponse, preferencesResponse] = await Promise.all([
+    fetch('/voice/status', { cache: 'no-store' }),
+    fetch(`/voice/preferences?username=${encodeURIComponent(user)}`, { cache: 'no-store' }),
+  ]);
+  if (!statusResponse.ok || !preferencesResponse.ok) {
+    throw new Error('No se pudieron cargar las voces. Inténtalo de nuevo.');
+  }
+  const status = await statusResponse.json();
+  const preferences = await preferencesResponse.json();
+  if (!Array.isArray(status.voices) || !status.voices.length
+    || !status.voices.includes(preferences.voice1)
+    || !status.voices.includes(preferences.voice2)
+    || ![1, 2].includes(preferences.activeVoice)) {
+    throw new Error('La configuración de voces no es válida.');
+  }
+  availableVoices = status.voices;
+  populateVoiceSelect('voiceOne', availableVoices, preferences.voice1);
+  populateVoiceSelect('voiceTwo', availableVoices, preferences.voice2);
+  voicePreferences = preferences;
+  renderVoicePreferences();
+  setVoiceControlsDisabled(false);
+  $('voiceMsg').textContent = 'Preferencias guardadas para tu usuario.';
+}
+async function saveVoicePreferences(nextPreferences) {
+  const previous = voicePreferences;
+  voicePreferences = nextPreferences;
+  setVoiceControlsDisabled(true);
+  renderVoicePreferences();
+  $('voiceMsg').classList.remove('err');
+  $('voiceMsg').textContent = 'Guardando cambios…';
+  try {
+    const response = await fetch('/voice/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: voiceUser, ...voicePreferences }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudieron guardar las voces.');
+    voicePreferences = data;
+    populateVoiceSelect('voiceOne', availableVoices, data.voice1);
+    populateVoiceSelect('voiceTwo', availableVoices, data.voice2);
+    renderVoicePreferences();
+    $('voiceMsg').textContent = 'Cambios guardados.';
+  } catch (error) {
+    voicePreferences = previous;
+    populateVoiceSelect('voiceOne', availableVoices, previous.voice1);
+    populateVoiceSelect('voiceTwo', availableVoices, previous.voice2);
+    renderVoicePreferences();
+    $('voiceMsg').classList.add('err');
+    $('voiceMsg').textContent = error.message;
+  } finally {
+    setVoiceControlsDisabled(false);
+  }
+}
+async function listenToActiveVoice() {
+  if (!voicePreferences) return;
+  const active = voicePreferences.activeVoice;
+  const voice = voicePreferences[`voice${active}`];
+  $('listenVoice').disabled = true;
+  $('voiceMsg').classList.remove('err');
+  $('voiceMsg').textContent = 'Generando audio de prueba…';
+  try {
+    const response = await fetch('/voice/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: voiceUser,
+        text: `Hola, esta es una prueba de la voz ${active}.`,
+        voice,
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || 'No se pudo generar la prueba de voz.');
+    }
+    const player = $('voicePlayer');
+    if (voicePreview) {
+      voicePreview.pause();
+      URL.revokeObjectURL(voicePreview.src);
+    }
+    const audioUrl = URL.createObjectURL(await response.blob());
+    player.src = audioUrl;
+    player.hidden = false;
+    voicePreview = player;
+    player.addEventListener('ended', () => {
+      if (voicePreview === player) $('voiceMsg').textContent = 'Prueba terminada. Puedes reproducirla de nuevo.';
+    }, { once: true });
+    try {
+      await player.play();
+      $('voiceMsg').textContent = `Reproduciendo Voz ${active} · ${voice}`;
+    } catch (error) {
+      if (error.name !== 'NotAllowedError') throw error;
+      $('voiceMsg').textContent = 'Audio listo. Pulsa reproducir en el control de audio.';
+    }
+  } catch (error) {
+    $('voiceMsg').classList.add('err');
+    $('voiceMsg').textContent = error.message;
+  } finally {
+    $('listenVoice').disabled = false;
+  }
+}
 function daysLeft(v) {
   const [y, m, d] = String(v || '').split('-').map(Number);
   return y ? Math.ceil((new Date(y, m - 1, d + 1) - Date.now()) / 864e5) : null;
@@ -354,6 +511,12 @@ async function showAccount(user, vence) {
   const list = await res.json();
   if (!res.ok || !Array.isArray(list)) throw new Error('No se pudieron cargar las plantillas.');
   show('vAccount');
+  $('voiceSettings').hidden = false;
+  loadVoicePreferences(user).catch((error) => {
+    setVoiceControlsDisabled(true);
+    $('voiceMsg').classList.add('err');
+    $('voiceMsg').textContent = error.message;
+  });
   head(`Hola, @${user}`, list.length ? 'Elige una plantilla y conecta tu LIVE.' : 'Todavía no hay plantillas disponibles.');
   const n = daysLeft(vence);
   $('chip').hidden = n === null || n < 1;
@@ -514,6 +677,13 @@ $('resendCode').addEventListener('click', async () => {
   }
 });
 $('removeBtn').addEventListener('click', () => {
+  if (voicePreview) {
+    voicePreview.pause();
+    URL.revokeObjectURL(voicePreview.src);
+    voicePreview = null;
+  }
+  $('voicePlayer').removeAttribute('src');
+  $('voicePlayer').hidden = true;
   registrationChallenge = null;
   $('verificationField').hidden = true;
   $('verificationCode').value = '';
@@ -524,6 +694,25 @@ $('removeBtn').addEventListener('click', () => {
   toRegister('Usuario quitado de este dispositivo.');
 });
 $('otherBtn').addEventListener('click', () => $('removeBtn').click());
+$('voiceOne').addEventListener('change', () => {
+  if (voicePreferences) {
+    saveVoicePreferences({ ...voicePreferences, voice1: $('voiceOne').value });
+  }
+});
+$('voiceTwo').addEventListener('change', () => {
+  if (voicePreferences) {
+    saveVoicePreferences({ ...voicePreferences, voice2: $('voiceTwo').value });
+  }
+});
+$('changeVoice').addEventListener('click', () => {
+  if (voicePreferences) {
+    saveVoicePreferences({
+      ...voicePreferences,
+      activeVoice: voicePreferences.activeVoice === 1 ? 2 : 1,
+    });
+  }
+});
+$('listenVoice').addEventListener('click', listenToActiveVoice);
 
 /* ---------- PWA ---------- */
 let deferred = window.deferredPwaPrompt;

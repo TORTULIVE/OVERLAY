@@ -3,9 +3,13 @@ const express = require('express');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const os = require('node:os');
 const crypto = require('crypto');
+const { execFile } = require('node:child_process');
+const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { Server } = require('socket.io');
 const { io: connectToApi } = require('socket.io-client');
+const { promisify } = require('node:util');
 const {
   deleteOverlay,
   getOverlayAssetsDirectory,
@@ -18,6 +22,7 @@ const {
 } = require('./templates');
 const { installOverlayZip } = require('./template-upload');
 const { createErrorReporter } = require('./error-reporter');
+const { getVoicePreferences, setVoicePreferences } = require('./voice-preferences');
 
 const PORT = Number(process.env.OVERLAY_PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -25,6 +30,9 @@ const {
   API_URL = '',
   OVERLAY_GATEWAY_KEY,
   OVERLAY_ADMIN_KEY,
+  PIPER_BIN = 'piper',
+  VOICE_MODELS_DIR = path.join(__dirname, 'voices'),
+  LOCAL_TTS_VOICE = 'piper-es',
   WHATSAPP_CONTACT_NUMBER = '595981133313',
 } = process.env;
 if (!OVERLAY_GATEWAY_KEY) throw new Error('Configura OVERLAY_GATEWAY_KEY en .env');
@@ -35,6 +43,25 @@ if (!/^[1-9]\d{6,14}$/.test(whatsappContactNumber)) {
 }
 const pwaDirectory = path.join(__dirname, 'pwa');
 const adminDirectory = path.join(__dirname, 'admin');
+const voiceModelsDirectory = path.resolve(VOICE_MODELS_DIR);
+const piperModels = {
+  'piper-es': path.join(voiceModelsDirectory, 'es_ES-davefx-medium.onnx'),
+  'piper-mx-ald': path.join(voiceModelsDirectory, 'es_MX-ald-medium.onnx'),
+  'piper-mx-claude': path.join(voiceModelsDirectory, 'es_MX-claude-high.onnx'),
+  'piper-ar-daniela': path.join(voiceModelsDirectory, 'es_AR-daniela-high.onnx'),
+};
+const spanishVoices = [
+  'piper-es',
+  'piper-mx-ald',
+  'piper-mx-claude',
+  'piper-ar-daniela',
+  'es',
+  'es-419',
+];
+const execFileAsync = promisify(execFile);
+if (!spanishVoices.includes(LOCAL_TTS_VOICE)) {
+  throw new Error('LOCAL_TTS_VOICE no es una voz disponible.');
+}
 const app = express();
 const errorReporter = createErrorReporter({
   source: 'overlay',
@@ -316,6 +343,154 @@ app.post('/resolve', async (req, res) => {
       estadoHttp: 502,
     });
     return res.status(502).json({ error: 'No se pudo consultar el usuario en la API' });
+  }
+});
+
+app.get('/voice/status', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.json({
+    status: 'ok',
+    engine: 'Piper / espeak-ng',
+    voice: LOCAL_TTS_VOICE,
+    voices: spanishVoices,
+  });
+});
+
+function normalizarUsuarioVoz(value) {
+  const username = String(value || '').trim().replace(/^@/, '').toLowerCase();
+  return /^[a-z0-9._]{2,24}$/.test(username) ? username : null;
+}
+
+app.get('/voice/preferences', async (req, res) => {
+  const username = normalizarUsuarioVoz(req.query.username);
+  if (!username) return res.status(400).json({ error: 'Usuario inválido.' });
+
+  try {
+    const validation = await enviarAPI('/overlay/resolve', { usuario: username });
+    if (validation.status !== 200) {
+      return res.status(validation.status === 403 ? 403 : 400)
+        .json({ error: 'El usuario del overlay no está autorizado.' });
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.json(getVoicePreferences(username, spanishVoices, LOCAL_TTS_VOICE));
+  } catch (error) {
+    console.error('[Voz] No se pudieron cargar las preferencias:', error.message);
+    reportarError(error, req, res, {
+      accion: 'leer_preferencias_voz',
+      codigo: 'api_request_failed',
+      usuario: username,
+      estadoHttp: 502,
+    });
+    return res.status(502).json({ error: 'No se pudieron cargar las preferencias de voz.' });
+  }
+});
+
+app.put('/voice/preferences', async (req, res) => {
+  const username = normalizarUsuarioVoz(req.body?.username);
+  const { voice1, voice2, activeVoice } = req.body || {};
+  if (!username || !spanishVoices.includes(voice1) || !spanishVoices.includes(voice2)
+    || ![1, 2].includes(activeVoice)) {
+    return res.status(400).json({ error: 'Las preferencias de voz no son válidas.' });
+  }
+
+  let validation;
+  try {
+    validation = await enviarAPI('/overlay/resolve', { usuario: username });
+  } catch (error) {
+    console.error('[Voz] No se pudo validar el usuario para guardar preferencias:', error.message);
+    reportarError(error, req, res, {
+      accion: 'guardar_preferencias_voz',
+      codigo: 'api_request_failed',
+      usuario: username,
+      estadoHttp: 502,
+    });
+    return res.status(502).json({ error: 'No se pudieron guardar las preferencias de voz.' });
+  }
+  if (validation.status !== 200) {
+    return res.status(validation.status === 403 ? 403 : 400)
+      .json({ error: 'El usuario del overlay no está autorizado.' });
+  }
+
+  try {
+    const preferences = setVoicePreferences(username, { voice1, voice2, activeVoice });
+    res.set('Cache-Control', 'no-store');
+    return res.json(preferences);
+  } catch (error) {
+    console.error('[Voz] No se pudieron guardar las preferencias:', error.message);
+    reportarError(error, req, res, {
+      accion: 'guardar_preferencias_voz',
+      codigo: 'voice_preferences_write_failed',
+      usuario: username,
+      estadoHttp: 500,
+    });
+    return res.status(500).json({ error: 'No se pudieron guardar las preferencias de voz.' });
+  }
+});
+
+app.post('/voice/tts', async (req, res) => {
+  const username = normalizarUsuarioVoz(req.body?.username);
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!username || !text
+    || (req.body?.voice !== undefined && typeof req.body.voice !== 'string')) {
+    return res.status(400).json({ error: 'Usuario, texto o voz inválidos.' });
+  }
+  const preferences = getVoicePreferences(username, spanishVoices, LOCAL_TTS_VOICE);
+  const voice = req.body.voice === undefined
+    ? preferences[`voice${preferences.activeVoice}`]
+    : req.body.voice;
+  if (typeof voice !== 'string' || !spanishVoices.includes(voice)) {
+    return res.status(400).json({ error: 'Usuario, texto o voz inválidos.' });
+  }
+
+  let workDir;
+  try {
+    const validation = await enviarAPI('/overlay/resolve', { usuario: username });
+    if (validation.status !== 200) {
+      return res.status(validation.status === 403 ? 403 : 400)
+        .json({ error: 'El usuario del overlay no está autorizado.' });
+    }
+
+    workDir = await mkdtemp(path.join(os.tmpdir(), 'overlay-voice-'));
+    const audioPath = path.join(workDir, 'voz.wav');
+    if (piperModels[voice]) {
+      const modelPath = piperModels[voice];
+      if (!fs.existsSync(modelPath) || !fs.existsSync(`${modelPath}.json`)) {
+        throw new Error(`No se encontró el modelo local para la voz ${voice}.`);
+      }
+      const inputPath = path.join(workDir, 'texto.txt');
+      await writeFile(inputPath, text, 'utf8');
+      await execFileAsync(PIPER_BIN, [
+        '-m', modelPath,
+        '-i', inputPath,
+        '-f', audioPath,
+        '--length-scale', '1.08',
+        '--sentence-silence', '0.2',
+      ], { maxBuffer: 1024 * 1024, timeout: 60000 });
+    } else {
+      await execFileAsync('espeak-ng', ['-v', voice, '-w', audioPath, text], {
+        maxBuffer: 1024 * 1024,
+        timeout: 60000,
+      });
+    }
+
+    const audio = await readFile(audioPath);
+    res.set({
+      'Content-Type': 'audio/wav',
+      'Content-Length': audio.length,
+      'Cache-Control': 'no-store',
+    });
+    return res.send(audio);
+  } catch (error) {
+    console.error('[Voz] No se pudo generar el audio:', error.message);
+    reportarError(error, req, res, {
+      accion: 'generar_audio',
+      codigo: 'voice_generation_failed',
+      usuario: username,
+      estadoHttp: 502,
+    });
+    return res.status(502).json({ error: 'No se pudo generar el audio.' });
+  } finally {
+    if (workDir) await rm(workDir, { recursive: true, force: true });
   }
 });
 

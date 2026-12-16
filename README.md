@@ -9,7 +9,7 @@ El sistema se compone de tres partes:
 | Componente | Archivo principal | Funcion |
 |---|---|---|
 | API y panel | `api\server.js`, `api\index.html` | Administra usuarios, valida pagos, conecta TikTok LIVE y transmite eventos por Socket.IO |
-| Servidor de overlays | `overlay\server.js`, `overlay\index.html` | Valida usuarios, sirve plantillas y retransmite sus eventos en vivo |
+| Servidor de overlays | `overlay\server.js`, `overlay\index.html` | Valida usuarios, sirve plantillas, retransmite eventos y genera audio TTS |
 | Integracion Google | `gas\Code.gs` | Guarda usuarios, configura URLs y escribe registros de sesiones |
 
 Documentacion tecnica:
@@ -53,6 +53,9 @@ API_URL=https://api.example.com
 WHATSAPP_CONTACT_NUMBER=595981133313
 OVERLAY_GATEWAY_KEY=secreto_compartido_api_overlay
 OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
+PIPER_BIN=/opt/piper/bin/piper
+VOICE_MODELS_DIR=./voices
+LOCAL_TTS_VOICE=piper-es
 ```
 
 | Variable | Uso |
@@ -68,6 +71,9 @@ OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 | `GAS_API_KEY` | En `api\.env`, secreto enviado a GAS |
 | `OVERLAY_GATEWAY_KEY` | En ambos archivos, secreto para autenticar la conexión servidor a servidor |
 | `OVERLAY_ADMIN_KEY` | En `overlay\.env`, contraseña para administrar las plantillas en `/admin/plantillas` |
+| `PIPER_BIN` | En `overlay\.env`, ruta al ejecutable Piper incluido en la imagen |
+| `VOICE_MODELS_DIR` | En `overlay\.env`, directorio de modelos Piper |
+| `LOCAL_TTS_VOICE` | En `overlay\.env`, voz predeterminada para `/voice/tts` |
 | `EVOLUTION_API_URL` | En `api\.env`, URL base de Evolution API |
 | `EVOLUTION_API_KEY` | En `api\.env`, clave enviada en el encabezado `apikey` |
 | `EVOLUTION_INSTANCE` | En `api\.env`, instancia de Evolution que enviará los códigos |
@@ -75,6 +81,8 @@ OVERLAY_ADMIN_KEY=secreto_largo_para_administrar_plantillas
 | `SYNC_MS` | En `api\.env`, milisegundos entre revalidaciones automaticas; predeterminado `60000` |
 
 No incluyas secretos en el repositorio, páginas públicas ni URLs. Las claves administrativas solo deben ingresarlas los administradores y enviarse por HTTPS. Solo la API accede a GAS y Evolution; el overlay usa `API_URL` y se autentica ante la API con `OVERLAY_GATEWAY_KEY`, que debe coincidir en ambos servicios. `OVERLAY_ADMIN_KEY` protege la administración de plantillas. GAS debe tener el mismo `GAS_API_KEY` que la API en la propiedad de script `API_KEY`.
+El contenedor del overlay incluye Piper, espeak-ng y los modelos de voz en `overlay\voices`; la plantilla usa `/voice/status` y `/voice/tts` en el mismo servidor. No necesita otra API de voz ni un secreto en el HTML.
+En la página principal, cada usuario puede configurar Voz 1 y Voz 2, alternar la voz activa y escuchar una muestra. Las preferencias se guardan en `OVERLAYS_DIR`, por lo que persisten con el volumen `/data/overlays` del contenedor.
 Después de modificar `gas\Code.gs`, actualiza el despliegue de la aplicación web de Apps Script para habilitar la disponibilidad de usuarios, las pruebas de 8 días y la auditoría de intentos fallidos. Reinicia los servidores Node para aplicar los cambios locales.
 
 Al iniciar, la API prueba la conexión con GAS y crea las hojas faltantes. El overlay no accede a GAS ni a Sheets: reenvía las solicitudes de validación y registro a la API mediante `OVERLAY_GATEWAY_KEY`. `Log` y `error` se crean vacías con encabezados solo si no existen. `RegistroError` se crea para guardar fallos de verificación/envío y bloqueos anti-spam, con el WhatsApp enmascarado y una IP resumida; nunca se almacena el código enviado. `Config` se crea inicialmente así:
