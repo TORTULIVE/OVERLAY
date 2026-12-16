@@ -162,7 +162,9 @@ test('overlay server generates voice locally and validates overlay users', async
       body: JSON.stringify({ username: 'test_user', text: 'Hola' }),
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'voice_model_lfs_pointer');
+    let errorResponse = await response.json();
+    assert.equal(errorResponse.code, 'voice_model_lfs_pointer');
+    assert.match(errorResponse.details, /puntero Git LFS/);
     assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), piperRequest);
 
     fs.writeFileSync(modelPath, modelContent);
@@ -173,7 +175,9 @@ test('overlay server generates voice locally and validates overlay users', async
       body: JSON.stringify({ username: 'test_user', text: 'Hola' }),
     });
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).code, 'voice_model_invalid');
+    errorResponse = await response.json();
+    assert.equal(errorResponse.code, 'voice_model_invalid');
+    assert.match(errorResponse.details, /Piper rechazó el modelo ONNX/);
   } finally {
     if (overlayServer.exitCode === null) {
       overlayServer.kill('SIGTERM');

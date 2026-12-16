@@ -63,6 +63,9 @@ form,section{display:flex;flex:1;flex-direction:column;gap:18px}
 .voice-select{width:100%;min-height:48px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit}
 .voice-actions .btn{min-height:48px;padding:0 10px;font-size:15px}
 .voice-player{width:100%}
+.voice-error-details{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
+.voice-error-details summary{cursor:pointer;font-weight:650}
+.voice-error-details pre{margin:8px 0 0;color:#ffb3b3;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .tpl{display:flex;align-items:center;gap:14px;min-height:78px;padding:14px 16px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel);color:inherit;text-decoration:none}
 .tpl:active{border-color:var(--cyan)}
 .tpl b{font-size:18px}.tpl .ic{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:#212838;font-size:22px}
@@ -166,6 +169,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       </div>
       <audio class="voice-player" id="voicePlayer" controls hidden></audio>
       <p class="hint" id="voiceMsg" role="status" aria-live="polite">Cargando modelos de voz…</p>
+      <details class="voice-error-details" id="voiceErrorDetails" hidden>
+        <summary>Detalle técnico del error</summary>
+        <pre id="voiceErrorText"></pre>
+      </details>
     </div>
     <nav id="templates" aria-label="Plantillas disponibles"></nav>
     <div class="foot">
@@ -459,6 +466,9 @@ async function listenToActiveVoice() {
   const active = voicePreferences.activeVoice;
   const voice = voicePreferences[`voice${active}`];
   $('listenVoice').disabled = true;
+  $('voiceErrorDetails').hidden = true;
+  $('voiceErrorDetails').open = false;
+  $('voiceErrorText').textContent = '';
   $('voiceMsg').classList.remove('err');
   $('voiceMsg').textContent = 'Generando audio de prueba…';
   try {
@@ -473,7 +483,14 @@ async function listenToActiveVoice() {
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || 'No se pudo generar la prueba de voz.');
+      const error = new Error(data.error || 'No se pudo generar la prueba de voz.');
+      error.technicalDetails = [
+        `Voz: ${voice}`,
+        `HTTP: ${response.status}`,
+        data.code && `Código: ${data.code}`,
+        data.details && `Detalle: ${data.details}`,
+      ].filter(Boolean).join('\n');
+      throw error;
     }
     const player = $('voicePlayer');
     if (voicePreview) {
@@ -496,7 +513,13 @@ async function listenToActiveVoice() {
     }
   } catch (error) {
     $('voiceMsg').classList.add('err');
-    $('voiceMsg').textContent = error.message;
+    $('voiceMsg').textContent = 'No se pudo reproducir la prueba de voz.';
+    $('voiceErrorText').textContent = error.technicalDetails || [
+      `Tipo: ${error.name || 'Error'}`,
+      `Detalle: ${error.message || 'No se recibió más información.'}`,
+    ].join('\n');
+    $('voiceErrorDetails').hidden = false;
+    $('voiceErrorDetails').open = true;
   } finally {
     $('listenVoice').disabled = false;
   }

@@ -538,7 +538,10 @@ app.post('/voice/tts', async (req, res) => {
     });
     return res.status(statusCode).json({
       error: modelUnavailable ? 'El modelo de voz no está disponible.' : 'No se pudo generar el audio.',
-      ...(modelUnavailable ? { code: error.code } : {}),
+      code: modelUnavailable ? error.code : 'voice_generation_failed',
+      details: modelUnavailable
+        ? error.message
+        : 'Error interno al generar el audio. Consulta los registros del servidor.',
     });
   } finally {
     if (workDir) await rm(workDir, { recursive: true, force: true });
