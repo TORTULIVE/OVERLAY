@@ -59,9 +59,28 @@ const spanishVoices = [
   'es-419',
 ];
 const execFileAsync = promisify(execFile);
+const gitLfsPointerHeader = 'version https://git-lfs.github.com/spec/v1';
 if (!spanishVoices.includes(LOCAL_TTS_VOICE)) {
   throw new Error('LOCAL_TTS_VOICE no es una voz disponible.');
 }
+
+function isGitLfsPointer(filePath) {
+  const descriptor = fs.openSync(filePath, 'r');
+  try {
+    const header = Buffer.alloc(Buffer.byteLength(gitLfsPointerHeader));
+    const bytesRead = fs.readSync(descriptor, header, 0, header.length, 0);
+    return header.toString('utf8', 0, bytesRead) === gitLfsPointerHeader;
+  } finally {
+    fs.closeSync(descriptor);
+  }
+}
+
+function createVoiceModelError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
 const app = express();
 const errorReporter = createErrorReporter({
   source: 'overlay',
@@ -443,6 +462,7 @@ app.post('/voice/tts', async (req, res) => {
   }
 
   let workDir;
+  let modelPath;
   try {
     const validation = await enviarAPI('/overlay/resolve', { usuario: username });
     if (validation.status !== 200) {
@@ -453,19 +473,39 @@ app.post('/voice/tts', async (req, res) => {
     workDir = await mkdtemp(path.join(os.tmpdir(), 'overlay-voice-'));
     const audioPath = path.join(workDir, 'voz.wav');
     if (piperModels[voice]) {
-      const modelPath = piperModels[voice];
+      modelPath = piperModels[voice];
       if (!fs.existsSync(modelPath) || !fs.existsSync(`${modelPath}.json`)) {
-        throw new Error(`No se encontró el modelo local para la voz ${voice}.`);
+        throw createVoiceModelError(
+          'voice_model_missing',
+          `No se encontró el modelo local para la voz ${voice}.`,
+        );
+      }
+      if (isGitLfsPointer(modelPath)) {
+        throw createVoiceModelError(
+          'voice_model_lfs_pointer',
+          'El modelo es un puntero Git LFS sin descargar.',
+        );
       }
       const inputPath = path.join(workDir, 'texto.txt');
       await writeFile(inputPath, text, 'utf8');
-      await execFileAsync(PIPER_BIN, [
-        '-m', modelPath,
-        '-i', inputPath,
-        '-f', audioPath,
-        '--length-scale', '1.08',
-        '--sentence-silence', '0.2',
-      ], { maxBuffer: 1024 * 1024, timeout: 60000 });
+      try {
+        await execFileAsync(PIPER_BIN, [
+          '-m', modelPath,
+          '-i', inputPath,
+          '-f', audioPath,
+          '--length-scale', '1.08',
+          '--sentence-silence', '0.2',
+        ], { maxBuffer: 1024 * 1024, timeout: 60000 });
+      } catch (error) {
+        const detail = `${error.message}\n${error.stderr || ''}`;
+        if (/InvalidProtobuf|Protobuf parsing failed|Load model from .*\.onnx failed/i.test(detail)) {
+          throw createVoiceModelError(
+            'voice_model_invalid',
+            'Piper rechazó el modelo ONNX; verifica que Git LFS descargó el archivo completo.',
+          );
+        }
+        throw error;
+      }
     } else {
       await execFileAsync('espeak-ng', ['-v', voice, '-w', audioPath, text], {
         maxBuffer: 1024 * 1024,
@@ -481,14 +521,25 @@ app.post('/voice/tts', async (req, res) => {
     });
     return res.send(audio);
   } catch (error) {
-    console.error('[Voz] No se pudo generar el audio:', error.message);
+    const modelUnavailable = typeof error.code === 'string' && error.code.startsWith('voice_model_');
+    const statusCode = modelUnavailable ? 503 : 502;
+    if (modelUnavailable) {
+      console.error(
+        `[Voz] Modelo no disponible: voz=${voice} archivo=${path.basename(modelPath || 'desconocido')} codigo=${error.code} detalle=${error.message}`,
+      );
+    } else {
+      console.error(`[Voz] No se pudo generar el audio (voz=${voice}):`, error.message);
+    }
     reportarError(error, req, res, {
       accion: 'generar_audio',
-      codigo: 'voice_generation_failed',
+      codigo: modelUnavailable ? error.code : 'voice_generation_failed',
       usuario: username,
-      estadoHttp: 502,
+      estadoHttp: statusCode,
     });
-    return res.status(502).json({ error: 'No se pudo generar el audio.' });
+    return res.status(statusCode).json({
+      error: modelUnavailable ? 'El modelo de voz no está disponible.' : 'No se pudo generar el audio.',
+      ...(modelUnavailable ? { code: error.code } : {}),
+    });
   } finally {
     if (workDir) await rm(workDir, { recursive: true, force: true });
   }

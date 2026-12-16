@@ -22,6 +22,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY --chown=node:node . .
+RUN cd /app/voices && sha256sum --check SHA256SUMS \
+    || { echo >&2 "Error: los modelos Piper faltan o no coinciden. Descarga los objetos Git LFS antes de construir la imagen."; exit 1; }
 RUN mkdir -p /data/overlays && chown node:node /data/overlays
 VOLUME ["/data/overlays"]
 USER node

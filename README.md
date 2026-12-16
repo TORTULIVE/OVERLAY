@@ -126,7 +126,7 @@ Para publicar solo uno, sube el repositorio y ejecuta `npm install` dentro de `a
 
 ## Despliegue del overlay en EasyPanel
 
-1. Crea un servicio de tipo **App** conectado al repositorio y configura `overlay` como directorio raíz. EasyPanel encontrará `overlay/Dockerfile` automáticamente.
+1. Crea un servicio de tipo **App** conectado al repositorio y configura `overlay` como directorio raíz. EasyPanel encontrará `overlay/Dockerfile` automáticamente. Los modelos Piper están en Git LFS: el checkout debe descargar los objetos LFS antes de construir. El Dockerfile verifica sus SHA-256 y detiene el build con un error explícito si recibe punteros o archivos incompletos.
 2. Expón el puerto interno `8080` y activa HTTPS en el dominio público.
 3. En las variables de entorno del servicio, configura `OVERLAY_PORT=8080`, `API_URL`, `OVERLAY_GATEWAY_KEY` y un `OVERLAY_ADMIN_KEY` largo y único. El gateway debe coincidir con el configurado en la API; no agregues comillas.
 4. Monta un volumen persistente en `/data/overlays` para conservar las plantillas y su estado entre despliegues.

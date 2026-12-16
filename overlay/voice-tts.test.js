@@ -34,9 +34,22 @@ test('overlay server generates voice locally and validates overlay users', async
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-voice-test-'));
   const fakePiper = path.join(tempDir, 'piper');
   const argsFile = path.join(tempDir, 'piper-args.json');
+  const failFile = path.join(tempDir, 'fail-piper');
+  const modelsDir = path.join(tempDir, 'models');
+  fs.mkdirSync(modelsDir);
+  [
+    'es_ES-davefx-medium.onnx',
+    'es_MX-ald-medium.onnx',
+    'es_MX-claude-high.onnx',
+    'es_AR-daniela-high.onnx',
+  ].forEach((filename) => {
+    fs.writeFileSync(path.join(modelsDir, filename), 'test model');
+    fs.writeFileSync(path.join(modelsDir, `${filename}.json`), '{}');
+  });
   fs.writeFileSync(fakePiper, [
     '#!/usr/bin/env node',
     "const fs = require('node:fs');",
+    "if (fs.existsSync(process.env.PIPER_TEST_FAIL_FILE)) { console.error('INVALID_PROTOBUF: Protobuf parsing failed'); process.exit(1); }",
     "const args = process.argv.slice(2);",
     "const inputPath = args[args.indexOf('-i') + 1];",
     "const outputPath = process.argv[process.argv.indexOf('-f') + 1];",
@@ -62,7 +75,8 @@ test('overlay server generates voice locally and validates overlay users', async
       OVERLAYS_DIR: path.join(tempDir, 'overlays'),
       PIPER_BIN: fakePiper,
       PIPER_TEST_ARGS_FILE: argsFile,
-      VOICE_MODELS_DIR: path.join(__dirname, 'voices'),
+      PIPER_TEST_FAIL_FILE: failFile,
+      VOICE_MODELS_DIR: modelsDir,
     },
     stdio: 'ignore',
   });
@@ -125,7 +139,7 @@ test('overlay server generates voice locally and validates overlay users', async
     assert.equal(apiRequest.key, 'test-overlay-gateway-secret');
     assert.deepEqual(apiRequest.body, { usuario: 'test_user' });
     const piperRequest = JSON.parse(fs.readFileSync(argsFile, 'utf8'));
-    assert.ok(piperRequest.args.includes(path.join(__dirname, 'voices', 'es_MX-ald-medium.onnx')));
+    assert.ok(piperRequest.args.includes(path.join(modelsDir, 'es_MX-ald-medium.onnx')));
     assert.equal(piperRequest.text, 'Hola');
 
     response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
@@ -135,6 +149,31 @@ test('overlay server generates voice locally and validates overlay users', async
     });
     assert.equal(response.status, 403);
     assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), piperRequest);
+
+    const modelPath = path.join(modelsDir, 'es_MX-ald-medium.onnx');
+    const modelContent = fs.readFileSync(modelPath);
+    fs.writeFileSync(
+      modelPath,
+      'version https://git-lfs.github.com/spec/v1\noid sha256:deadbeef\nsize 123\n',
+    );
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'test_user', text: 'Hola' }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'voice_model_lfs_pointer');
+    assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), piperRequest);
+
+    fs.writeFileSync(modelPath, modelContent);
+    fs.writeFileSync(failFile, 'fail');
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'test_user', text: 'Hola' }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'voice_model_invalid');
   } finally {
     if (overlayServer.exitCode === null) {
       overlayServer.kill('SIGTERM');
