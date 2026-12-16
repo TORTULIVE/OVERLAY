@@ -99,7 +99,11 @@ test('overlay server generates voice locally and validates overlay users', async
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.match(await response.text(), /"version":"1\.0\.0\+[a-f0-9]{8}"/);
     response = await fetch(`http://127.0.0.1:${overlayPort}/`);
-    assert.match(await response.text(), /id="appVersion"/);
+    const homePage = await response.text();
+    assert.match(homePage, /id="appVersion"/);
+    assert.match(homePage, /id="listenVoiceOne"/);
+    assert.match(homePage, /id="listenVoiceTwo"/);
+    assert.match(homePage, /id="changeVoice"/);
 
     response = await fetch(`http://127.0.0.1:${overlayPort}/voice/status`);
     const status = await response.json();
@@ -145,9 +149,19 @@ test('overlay server generates voice locally and validates overlay users', async
     assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [82, 73, 70, 70]);
     assert.equal(apiRequest.key, 'test-overlay-gateway-secret');
     assert.deepEqual(apiRequest.body, { usuario: 'test_user' });
-    const piperRequest = JSON.parse(fs.readFileSync(argsFile, 'utf8'));
-    assert.ok(piperRequest.args.includes(path.join(modelsDir, 'es_MX-ald-medium.onnx')));
-    assert.equal(piperRequest.text, 'Hola');
+    const voiceTwoRequest = JSON.parse(fs.readFileSync(argsFile, 'utf8'));
+    assert.ok(voiceTwoRequest.args.includes(path.join(modelsDir, 'es_MX-ald-medium.onnx')));
+    assert.equal(voiceTwoRequest.text, 'Hola');
+
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'test_user', text: 'Hola Voz 1', voice: 'piper-es' }),
+    });
+    assert.equal(response.status, 200);
+    const voiceOneRequest = JSON.parse(fs.readFileSync(argsFile, 'utf8'));
+    assert.ok(voiceOneRequest.args.includes(path.join(modelsDir, 'es_ES-davefx-medium.onnx')));
+    assert.equal(voiceOneRequest.text, 'Hola Voz 1');
 
     response = await fetch(`http://127.0.0.1:${overlayPort}/voice/tts`, {
       method: 'POST',
@@ -155,7 +169,7 @@ test('overlay server generates voice locally and validates overlay users', async
       body: JSON.stringify({ username: 'blocked_user', text: 'Hola' }),
     });
     assert.equal(response.status, 403);
-    assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), piperRequest);
+    assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), voiceOneRequest);
 
     const modelPath = path.join(modelsDir, 'es_MX-ald-medium.onnx');
     const modelContent = fs.readFileSync(modelPath);
@@ -172,7 +186,7 @@ test('overlay server generates voice locally and validates overlay users', async
     let errorResponse = await response.json();
     assert.equal(errorResponse.code, 'voice_model_lfs_pointer');
     assert.match(errorResponse.details, /puntero Git LFS/);
-    assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), piperRequest);
+    assert.deepEqual(JSON.parse(fs.readFileSync(argsFile, 'utf8')), voiceOneRequest);
 
     fs.writeFileSync(modelPath, modelContent);
     fs.writeFileSync(failFile, 'fail');

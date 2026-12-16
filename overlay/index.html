@@ -59,9 +59,9 @@ form,section{display:flex;flex:1;flex-direction:column;gap:18px}
 #templates{display:grid;gap:12px}
 .voice-settings{display:grid;gap:12px;padding:16px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--panel)}
 .voice-settings h2{margin:0;font-size:18px}
-.voice-selects,.voice-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.voice-selects,.voice-preview-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .voice-select{width:100%;min-height:48px;padding:0 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit}
-.voice-actions .btn{min-height:48px;padding:0 10px;font-size:15px}
+.voice-preview-actions .btn{min-height:48px;padding:0 10px;font-size:15px}
 .voice-player{width:100%}
 .voice-error-details{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:13px}
 .voice-error-details summary{cursor:pointer;font-weight:650}
@@ -158,16 +158,17 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <p class="chip" id="chip"></p>
     <div class="voice-settings" id="voiceSettings">
       <h2>Voces para tu LIVE</h2>
-      <p class="help">Elige dos voces. «Cambiar» alterna la voz de los eventos y «Escuchar» prueba la activa.</p>
+      <p class="help">Elige dos voces y prueba cada una por separado. «Cambiar voz» alterna la voz de los eventos.</p>
       <div class="voice-selects">
         <div class="field"><label for="voiceOne">Voz 1</label><select class="voice-select" id="voiceOne" disabled></select></div>
         <div class="field"><label for="voiceTwo">Voz 2</label><select class="voice-select" id="voiceTwo" disabled></select></div>
       </div>
       <p class="hint" id="voiceActive" aria-live="polite">Cargando voces…</p>
-      <div class="voice-actions">
-        <button class="btn ghost" id="changeVoice" type="button" disabled>Cambiar</button>
-        <button class="btn pink" id="listenVoice" type="button" disabled>Escuchar</button>
+      <div class="voice-preview-actions">
+        <button class="btn ghost" id="listenVoiceOne" type="button" disabled>Escuchar Voz 1</button>
+        <button class="btn ghost" id="listenVoiceTwo" type="button" disabled>Escuchar Voz 2</button>
       </div>
+      <button class="btn pink" id="changeVoice" type="button" disabled>Cambiar voz</button>
       <audio class="voice-player" id="voicePlayer" controls hidden></audio>
       <p class="hint" id="voiceMsg" role="status" aria-live="polite">Cargando modelos de voz…</p>
       <details class="voice-error-details" id="voiceErrorDetails" hidden>
@@ -382,7 +383,7 @@ let voicePreview = null;
 let availableVoices = [];
 
 function setVoiceControlsDisabled(disabled) {
-  ['voiceOne', 'voiceTwo', 'changeVoice', 'listenVoice'].forEach((id) => {
+  ['voiceOne', 'voiceTwo', 'changeVoice', 'listenVoiceOne', 'listenVoiceTwo'].forEach((id) => {
     $(id).disabled = disabled;
   });
 }
@@ -392,7 +393,6 @@ function renderVoicePreferences() {
   const selectedVoice = voicePreferences[`voice${active}`];
   $('voiceActive').textContent = `Voz activa: Voz ${active} · ${selectedVoice}`;
   $('changeVoice').textContent = `Cambiar a Voz ${active === 1 ? 2 : 1}`;
-  $('listenVoice').textContent = `Escuchar Voz ${active}`;
 }
 function populateVoiceSelect(id, voices, selected) {
   const select = $(id);
@@ -464,11 +464,10 @@ async function saveVoicePreferences(nextPreferences) {
     setVoiceControlsDisabled(false);
   }
 }
-async function listenToActiveVoice() {
+async function listenToVoice(voiceNumber) {
   if (!voicePreferences) return;
-  const active = voicePreferences.activeVoice;
-  const voice = voicePreferences[`voice${active}`];
-  $('listenVoice').disabled = true;
+  const voice = voicePreferences[`voice${voiceNumber}`];
+  ['listenVoiceOne', 'listenVoiceTwo'].forEach((id) => { $(id).disabled = true; });
   $('voiceErrorDetails').hidden = true;
   $('voiceErrorDetails').open = false;
   $('voiceErrorText').textContent = '';
@@ -480,7 +479,7 @@ async function listenToActiveVoice() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username: voiceUser,
-        text: `Hola, esta es una prueba de la voz ${active}.`,
+        text: `Hola, esta es una prueba de la voz ${voiceNumber}.`,
         voice,
       }),
     });
@@ -505,11 +504,13 @@ async function listenToActiveVoice() {
     player.hidden = false;
     voicePreview = player;
     player.addEventListener('ended', () => {
-      if (voicePreview === player) $('voiceMsg').textContent = 'Prueba terminada. Puedes reproducirla de nuevo.';
+      if (voicePreview === player) {
+        $('voiceMsg').textContent = `Prueba de Voz ${voiceNumber} terminada.`;
+      }
     }, { once: true });
     try {
       await player.play();
-      $('voiceMsg').textContent = `Reproduciendo Voz ${active} · ${voice}`;
+      $('voiceMsg').textContent = `Reproduciendo Voz ${voiceNumber} · ${voice}`;
     } catch (error) {
       if (error.name !== 'NotAllowedError') throw error;
       $('voiceMsg').textContent = 'Audio listo. Pulsa reproducir en el control de audio.';
@@ -524,7 +525,7 @@ async function listenToActiveVoice() {
     $('voiceErrorDetails').hidden = false;
     $('voiceErrorDetails').open = true;
   } finally {
-    $('listenVoice').disabled = false;
+    ['listenVoiceOne', 'listenVoiceTwo'].forEach((id) => { $(id).disabled = false; });
   }
 }
 function daysLeft(v) {
@@ -738,7 +739,8 @@ $('changeVoice').addEventListener('click', () => {
     });
   }
 });
-$('listenVoice').addEventListener('click', listenToActiveVoice);
+$('listenVoiceOne').addEventListener('click', () => listenToVoice(1));
+$('listenVoiceTwo').addEventListener('click', () => listenToVoice(2));
 
 /* ---------- PWA ---------- */
 let deferred = window.deferredPwaPrompt;
