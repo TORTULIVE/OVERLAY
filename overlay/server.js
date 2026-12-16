@@ -43,6 +43,13 @@ if (!/^[1-9]\d{6,14}$/.test(whatsappContactNumber)) {
 }
 const pwaDirectory = path.join(__dirname, 'pwa');
 const adminDirectory = path.join(__dirname, 'admin');
+const packageVersion = require('./package.json').version;
+const buildFingerprint = crypto.createHash('sha256')
+  .update(fs.readFileSync(__filename))
+  .update(fs.readFileSync(path.join(__dirname, 'index.html')))
+  .digest('hex')
+  .slice(0, 8);
+const appVersion = `${packageVersion}+${buildFingerprint}`;
 const voiceModelsDirectory = path.resolve(VOICE_MODELS_DIR);
 const piperModels = {
   'piper-es': path.join(voiceModelsDirectory, 'es_ES-davefx-medium.onnx'),
@@ -183,7 +190,10 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/app-config.js', (req, res) => {
   res.set('Cache-Control', 'no-store');
   return res.type('application/javascript').send(
-    `window.APP_CONFIG = ${JSON.stringify({ whatsappNumber: whatsappContactNumber })};`,
+    `window.APP_CONFIG = ${JSON.stringify({
+      whatsappNumber: whatsappContactNumber,
+      version: appVersion,
+    })};`,
   );
 });
 app.get('/admin', (req, res) => {

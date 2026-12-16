@@ -95,6 +95,13 @@ test('overlay server generates voice locally and validates overlay users', async
 
     assert.ok(response);
     assert.equal(response.status, 200);
+    response = await fetch(`http://127.0.0.1:${overlayPort}/app-config.js`);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(await response.text(), /"version":"1\.0\.0\+[a-f0-9]{8}"/);
+    response = await fetch(`http://127.0.0.1:${overlayPort}/`);
+    assert.match(await response.text(), /id="appVersion"/);
+
+    response = await fetch(`http://127.0.0.1:${overlayPort}/voice/status`);
     const status = await response.json();
     assert.ok(status.voices.includes('piper-es'));
     assert.equal(status.voice, 'piper-es');
