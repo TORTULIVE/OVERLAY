@@ -33,6 +33,8 @@ Las rutas principales son:
 | `GET /<slug>/...` | Recursos de `overlay\overlays\<slug>\` |
 | `GET /_plantilla/<slug>/` | Ruta compartida heredada; devuelve `carrera-pais-1` si existe como plantilla disponible |
 
+Las plantillas que incluyen `/overlay-client.js` pronuncian automáticamente los comentarios y regalos mediante `POST /voice/tts`, usando la voz activa configurada para el usuario. No hace falta modificar cada plantilla; el resto de eventos solo se entrega a `onEvent`.
+
 Los slugs se obtienen de los archivos `.html` heredados y de carpetas con `index.html` dentro de `OVERLAYS_DIR`. Se normalizan a minusculas y solo admiten letras, numeros y guiones.
 
 ## Administracion y publicación de plantillas

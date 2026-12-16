@@ -1,5 +1,111 @@
 (() => {
   let socketIoLoader;
+  const MAX_VOICE_QUEUE = 4;
+
+  function speechTextForEvent(event) {
+    if (!event || !['comment', 'gift'].includes(event.type)) return '';
+    const data = event.data || {};
+    const nickname = String(data.nickname || data.uniqueId || 'Alguien')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40) || 'Alguien';
+
+    if (event.type === 'comment') {
+      const comment = String(data.comment || '')
+        .replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 240);
+      return comment ? `${nickname} comenta: ${comment}` : '';
+    }
+
+    const giftName = String(data.giftName || 'un regalo')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 100) || 'un regalo';
+    const quantity = Number(data.cantidad);
+    const repetition = Number.isFinite(quantity) && Math.floor(quantity) > 1
+      ? `, cantidad ${Math.min(Math.floor(quantity), 999)}`
+      : '';
+    return `${nickname} envió ${giftName}${repetition}`;
+  }
+
+  function createVoiceAnnouncer(username) {
+    const queue = [];
+    let processing = false;
+    let disconnected = false;
+
+    async function synthesizeAndPlay(text) {
+      const response = await fetch('/voice/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, text }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error([
+          `HTTP ${response.status}`,
+          result.code,
+          result.details || result.error,
+        ].filter(Boolean).join(': '));
+      }
+
+      const audioUrl = URL.createObjectURL(await response.blob());
+      const audio = new Audio(audioUrl);
+      try {
+        await new Promise((resolve, reject) => {
+          audio.addEventListener('ended', resolve, { once: true });
+          audio.addEventListener('error', () => {
+            reject(new Error(`Fallo de reproducción WAV (MediaError ${audio.error?.code || 'desconocido'}).`));
+          }, { once: true });
+          Promise.resolve(audio.play()).catch((error) => {
+            if (error.name === 'NotAllowedError') {
+              console.info('[OverlayClient] Audio pendiente; interactúa con la página para habilitarlo.');
+              return;
+            }
+            reject(error);
+          });
+        });
+      } finally {
+        URL.revokeObjectURL(audioUrl);
+      }
+    }
+
+    async function drainQueue() {
+      if (processing) return;
+      processing = true;
+      try {
+        while (!disconnected && queue.length) {
+          try {
+            await synthesizeAndPlay(queue.shift());
+          } catch (error) {
+            console.error('[OverlayClient] No se pudo pronunciar un evento:', error.message);
+          }
+        }
+      } finally {
+        processing = false;
+      }
+    }
+
+    return {
+      enqueue(event) {
+        const text = speechTextForEvent(event);
+        if (!text || disconnected) return;
+        if (queue.length >= MAX_VOICE_QUEUE) {
+          queue.shift();
+          console.warn('[OverlayClient] Cola de voz llena; se descartó el evento más antiguo.');
+        }
+        queue.push(text);
+        void drainQueue();
+      },
+      disconnect() {
+        disconnected = true;
+        queue.length = 0;
+      },
+    };
+  }
 
   function loadSocketIo() {
     if (typeof window.io === 'function') return Promise.resolve();
@@ -21,6 +127,7 @@
   function connect({ username, onEvent, onStatus, onError }) {
     let socket = null;
     let disconnected = false;
+    const voiceAnnouncer = createVoiceAnnouncer(username);
     const reportError = typeof onError === 'function' ? onError : () => {};
     const reportStatus = typeof onStatus === 'function' ? onStatus : () => {};
     const updateStatus = (status) => {
@@ -70,6 +177,7 @@
               message: event.data?.message || event.data?.motivo,
             });
           }
+          voiceAnnouncer.enqueue(event);
           if (typeof onEvent === 'function') onEvent(event);
         });
       } catch (error) {
@@ -80,6 +188,7 @@
     return {
       disconnect() {
         disconnected = true;
+        voiceAnnouncer.disconnect();
         if (socket) socket.disconnect();
       },
     };

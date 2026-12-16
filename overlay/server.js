@@ -47,6 +47,9 @@ const packageVersion = require('./package.json').version;
 const buildFingerprint = crypto.createHash('sha256')
   .update(fs.readFileSync(__filename))
   .update(fs.readFileSync(path.join(__dirname, 'index.html')))
+  .update(fs.readFileSync(path.join(__dirname, 'overlay-client.js')))
+  .update(fs.readFileSync(path.join(pwaDirectory, 'service-worker.js')))
+  .update(fs.readFileSync(path.join(__dirname, 'overlays', 'visor-eventos.html')))
   .digest('hex')
   .slice(0, 8);
 const appVersion = `${packageVersion}+${buildFingerprint}`;

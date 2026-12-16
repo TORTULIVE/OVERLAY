@@ -102,7 +102,7 @@ Algunos datos pueden faltar segun el evento. Comprueba su existencia antes de us
 - Si muestras texto de comentarios o nombres, usa `textContent` en vez de insertar HTML.
 - Trata avatares e imagenes externas como opcionales: pueden estar ausentes o no cargar.
 - El servidor no agrega sonidos arcade a los eventos. Si la plantilla necesita audio, incluye sus propios archivos y reproduce esos sonidos; en móviles puede ser necesario un primer toque para habilitarlo.
-- Para sintetizar voz usa las rutas del mismo overlay; configura Voz 1 y Voz 2, alterna y prueba la voz activa desde la página principal. En la plantilla, omite `voice` en `POST /voice/tts` para usar la voz activa del usuario. No llames a otro servicio ni incluyas secretos en la plantilla.
+- El cliente compartido pronuncia automáticamente los comentarios y regalos mediante Piper y la voz activa elegida por el usuario en la página principal. No agregues voz local del navegador ni otra llamada TTS para esos eventos; así evitas duplicados. Otros tipos de evento no se pronuncian automáticamente.
 - No incluyas secretos, llamadas a GAS, URL del API ni logica de validacion.
 
 ## Publicación y revisión
